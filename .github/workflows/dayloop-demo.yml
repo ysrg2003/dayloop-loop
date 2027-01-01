@@ -49,6 +49,8 @@ jobs:
           else
             git checkout --orphan "$BRANCH"
             git rm -rf .
+            git config user.name "hermes-demo"
+            git config user.email "hermes-demo@users.noreply.github.com"
             git commit --allow-empty -m "chore: initialize demo state"
             git push -u origin "$BRANCH"
             git checkout main
