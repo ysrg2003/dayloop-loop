@@ -251,9 +251,16 @@ def main() -> int:
             result["error"] = (result.get("error") + " " + output)[-2000:]
             status = "final_save_failed"
 
-        # Refresh the workspace copy with the true final-save status.  The
-        # snapshot already contains the result block from the write above.
         write_json(result_path, result)
+
+        # The first snapshot contains the pre-update result (with
+        # final_save_ok=false).  Save once more so the durable copy carries the
+        # true status; the block itself is already safe if this second save
+        # fails, so it is logged rather than escalated.
+        if ok and status in SUCCESS_STATUSES:
+            ok2, output2 = run_state_save()
+            if not ok2:
+                log(run_dir, f"post-result state save failed: {output2[-1000:]}")
         log(
             run_dir,
             f"block={block_index} status={result['status']} ok={str(result['ok']).lower()} "
