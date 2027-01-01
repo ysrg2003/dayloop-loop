@@ -5,3 +5,5 @@
 [dayloop] 2027-01-01T06:08:19Z starting agent: bash examples/demo_agent.sh
 [dayloop] 2027-01-01T06:09:44Z start block=1 run=20270101T060943Z-state-demo mode=resident slot=1798783783..1798783843 hard_stop=1798783837 restarts=2 checkpoint=300s
 [dayloop] 2027-01-01T06:09:44Z starting agent: bash examples/demo_agent.sh
+[dayloop] 2027-01-01T06:11:02Z start block=2 run=20270101T061101Z-state-demo mode=resident slot=1798783861..1798783921 hard_stop=1798783915 restarts=2 checkpoint=300s
+[dayloop] 2027-01-01T06:11:02Z starting agent: bash examples/demo_agent.sh
