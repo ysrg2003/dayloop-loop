@@ -1,0 +1,23 @@
+{
+  "agent_exit": null,
+  "agent_pid": 2540,
+  "agent_seconds": 84.28364462800002,
+  "block_end_epoch": 1798787825,
+  "block_index": 1,
+  "block_start_epoch": 1798787705,
+  "checkpoint_failures": 0,
+  "checkpoints": 0,
+  "error": "block budget reached",
+  "final_save_ok": false,
+  "finished_at": "2027-01-01T07:16:53Z",
+  "forced_kill": false,
+  "is_last": true,
+  "ok": true,
+  "restarts": 0,
+  "run_id": "1798787645-state-demo-53105428435",
+  "run_start_epoch": 1798787645,
+  "schema_version": 1,
+  "should_chain": false,
+  "started_at": "2027-01-01T07:15:28Z",
+  "status": "budget"
+}
