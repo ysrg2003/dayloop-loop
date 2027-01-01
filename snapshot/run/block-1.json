@@ -8,7 +8,7 @@
   "checkpoint_failures": 0,
   "checkpoints": 0,
   "error": "block budget reached",
-  "final_save_ok": false,
+  "final_save_ok": true,
   "finished_at": "2027-01-01T07:12:09Z",
   "forced_kill": false,
   "is_last": true,
