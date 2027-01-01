@@ -32,3 +32,5 @@
 [dayloop] 2027-01-01T08:13:36Z starting agent: bash examples/demo_agent.sh
 [dayloop] 2027-01-01T08:21:22Z start block=0 run=20270101T082122Z-state-demo mode=resident slot=1798791682..1798791742 hard_stop=1798791736 restarts=2 checkpoint=300s
 [dayloop] 2027-01-01T08:21:22Z starting agent: bash examples/heartbeat.sh
+[dayloop] 2027-01-01T08:22:26Z start block=1 run=20270101T082225Z-state-demo mode=resident slot=1798791745..1798791805 hard_stop=1798791799 restarts=2 checkpoint=300s
+[dayloop] 2027-01-01T08:22:26Z starting agent: bash examples/heartbeat.sh
