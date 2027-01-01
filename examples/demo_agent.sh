@@ -8,14 +8,14 @@ set -euo pipefail
 
 BLOCK_INDEX="${BLOCK_INDEX:-0}"
 RUN_DIR="${RUN_DIR:-$PWD/run}"
-DEMO_FAIL_BLOCK="${DEMO_FAIL_BLOCK:--1}"
+DEMO_FAIL_BLOCK="${DEMO_FAIL_BLOCK:--1}"  # -1 = never; otherwise a 0-based block index
 DEMO_TICKS="${DEMO_TICKS:-0}"
 mkdir -p "$RUN_DIR"
 
 LOG="$RUN_DIR/block-${BLOCK_INDEX}.log"
 AGENT_HEARTBEAT="$RUN_DIR/agent-heartbeat.log"
 
-if [ "$DEMO_FAIL_BLOCK" = "$BLOCK_INDEX" ]; then
+if [ "$DEMO_FAIL_BLOCK" -ge 0 ] 2>/dev/null && [ "$DEMO_FAIL_BLOCK" = "$BLOCK_INDEX" ]; then
   echo "block=$BLOCK_INDEX level=ERROR message=intentional demo failure" | tee -a "$LOG" >&2
   exit 1
 fi

@@ -57,7 +57,7 @@ source. GitHub Actions is an on-demand execution environment.
    `state-demo` branch contains `run/block-*.json` and logs; block 2's log should
    contain `carried=block=1`, proving the next block saw the previous block's
    state.
-4. To test stop-on-failure, run again with `fail_block=1`: block 1 should fail,
+4. To test stop-on-failure, run again with `fail_block=1`: the first block should fail,
    the relay should stop (no block 2), and the job should be red.
 
 The demo uses the same repo's `state-demo` branch and `GITHUB_TOKEN`; it contains

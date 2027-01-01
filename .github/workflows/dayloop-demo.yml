@@ -22,7 +22,7 @@ on:
         type: string
         default: "60"
       fail_block:
-        description: "Fail this block index (0 = never); useful to test stop-on-failure"
+        description: "Fail this block number (1-based, 0 = never); useful to test stop-on-failure"
         type: string
         default: "0"
 
@@ -71,6 +71,13 @@ jobs:
           START=$(date +%s)
           END=$((START + BLOCKS * BLOCK_SECONDS))
           END_AT=$(date -u -d "@$END" +%Y-%m-%dT%H:%M:%SZ)
+          # The input is 1-based (0 = never); the agent/supervisor use 0-based
+          # indices with -1 as "never".
+          FAIL_INDEX=-1
+          if [ "$FAIL_BLOCK" -gt 0 ] 2>/dev/null; then
+            FAIL_INDEX=$((FAIL_BLOCK - 1))
+          fi
+          export FAIL_INDEX
           CONFIG_JSON=$(python3 - <<'PY'
           import json, os
           cfg = {
@@ -83,7 +90,7 @@ jobs:
               "agent_restarts": 0,
               "on_failure": "stop",
               "demo": True,
-              "demo_fail_block": int(os.environ["FAIL_BLOCK"]),
+              "demo_fail_block": int(os.environ["FAIL_INDEX"]),
               "state_prefix": "",
               "state_items": "",
           }
