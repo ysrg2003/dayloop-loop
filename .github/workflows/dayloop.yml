@@ -171,8 +171,24 @@ jobs:
           # see the merged values.
           eval "$(python3 - <<'PY'
           import json, os, pathlib, shlex
-          keys = "agent_command task_file agent_mode block_seconds max_blocks checkpoint_seconds agent_restarts on_failure demo demo_fail_block state_prefix state_items state_repo state_branch".split()
-          cfg = {k: os.environ.get(k, "") for k in keys}
+          key_map = {
+              "agent_command": "AGENT_COMMAND",
+              "task_file": "TASK_FILE",
+              "agent_mode": "AGENT_MODE",
+              "block_seconds": "BLOCK_SECONDS",
+              "max_blocks": "MAX_BLOCKS",
+              "checkpoint_seconds": "CHECKPOINT_SECONDS",
+              "agent_restarts": "AGENT_RESTARTS",
+              "on_failure": "ON_FAILURE",
+              "demo": "DEMO",
+              "demo_fail_block": "DEMO_FAIL_BLOCK",
+              "state_prefix": "STATE_PREFIX",
+              "state_items": "STATE_ITEMS",
+              "state_repo": "STATE_REPO",
+              "state_branch": "STATE_BRANCH",
+          }
+          keys = list(key_map)
+          cfg = {k: os.environ.get(key_map[k], "") for k in keys}
           extra = json.loads(os.environ.get("CONFIG_JSON") or "{}")
           for k in keys:
               if k in extra:
@@ -182,13 +198,13 @@ jobs:
               v = cfg[k]
               if isinstance(v, bool):
                   v = "true" if v else "false"
-              print(f"{k}={shlex.quote(str(v))}")
+              print(f"{key_map[k]}={shlex.quote(str(v))}")
           PY
           )"
           # Persist the merged values for later steps (GITHUB_ENV is literal).
           while IFS= read -r key; do
             printf '%s=%s\n' "$key" "${!key}"
-          done <<< "agent_command task_file agent_mode block_seconds max_blocks checkpoint_seconds agent_restarts on_failure demo demo_fail_block state_prefix state_items state_repo state_branch" >> "$GITHUB_ENV"
+          done <<< "AGENT_COMMAND TASK_FILE AGENT_MODE BLOCK_SECONDS MAX_BLOCKS CHECKPOINT_SECONDS AGENT_RESTARTS ON_FAILURE DEMO DEMO_FAIL_BLOCK STATE_PREFIX STATE_ITEMS STATE_REPO STATE_BRANCH" >> "$GITHUB_ENV"
 
           DEMO_MODE="$(normalize "$DEMO")"
           CHAIN="$(normalize "$CHAIN")"
