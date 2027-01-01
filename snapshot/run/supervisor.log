@@ -1,0 +1,3 @@
+[dayloop] 2027-01-01T05:52:48Z start block=0 run=1798782759-state-demo mode=resident slot=1798782759..1798782819 hard_stop=1798782813 restarts=0 checkpoint=15s
+[dayloop] 2027-01-01T05:52:48Z starting agent: examples/demo_agent.sh
+[dayloop] 2027-01-01T05:52:48Z agent exited code=126 before the slot ended (restart 1/0)
