@@ -1,0 +1,22 @@
+{
+  "agent_exit": 1,
+  "agent_seconds": 0.0,
+  "block_end_epoch": 1798782202,
+  "block_index": 0,
+  "block_start_epoch": 1798782142,
+  "checkpoint_failures": 0,
+  "checkpoints": 0,
+  "error": "demo: intentional failure on block 0",
+  "final_save_ok": false,
+  "finished_at": "2027-01-01T05:42:31Z",
+  "forced_kill": false,
+  "is_last": false,
+  "ok": false,
+  "restarts": 0,
+  "run_id": "1798782142-state-demo",
+  "run_start_epoch": 1798782142,
+  "schema_version": 1,
+  "should_chain": false,
+  "started_at": "2027-01-01T05:42:31Z",
+  "status": "agent_failed"
+}
