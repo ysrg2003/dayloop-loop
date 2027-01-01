@@ -51,10 +51,10 @@ source. GitHub Actions is an on-demand execution environment.
 1. Push this repo (or use your fork) and enable Actions.
 2. Open **Actions → Dayloop demo (chained blocks) → Run workflow**.
    Defaults: 3 blocks × 60s. The demo creates a `state-demo` branch in this
-   repo and dispatches a `dayloop` run; that run dispatches the next, and so on.
-3. Watch the **Dayloop relay** runs in the chain. The last block's summary shows
-   `status=budget`, the checkpoint/final save, and the block result. The
-   `state-demo` branch contains `run/block-*.json` and logs; block 2's log should
+   repo and dispatches a `loop` run; that run dispatches the next, and so on.
+3. Watch the **Dayloop loop** runs in the chain. The last block's summary shows
+   `status=budget`, the final save, and the block result. The `state-demo`
+   branch contains `snapshot/run/block-*.json` and logs; block 2's log should
    contain `carried=block=1`, proving the next block saw the previous block's
    state.
 4. To test stop-on-failure, run again with `fail_block=1`: the first block should fail,
@@ -63,30 +63,70 @@ source. GitHub Actions is an on-demand execution environment.
 The demo uses the same repo's `state-demo` branch and `GITHUB_TOKEN`; it contains
 only demo logs. Do not use that branch for real data.
 
-### B. Real relay
+### B. Perpetual self-chain (recommended, `loop.yml`)
+
+This is the simple version of what you asked for: one job runs one block
+(default 5.5h, under the 6h job cap), saves state, and dispatches the next
+block with a `repository_dispatch`. The chain keeps going until a block fails
+(default `ON_FAILURE=stop`), `MAX_BLOCKS` is reached, or you cancel it. It is
+started by a manual dispatch or an external dispatcher; it does not self-start
+from cron. The first block must be dispatched (or the chain started) at least
+once.
 
 1. Create a **private** state repo (e.g. `you/your-state`) with at least one
-   commit. It must not be the default branch of your public code repo if the
-   state is sensitive; use a separate repo or a dedicated branch.
-2. In the code repo, set:
-   * variable `STATE_REPO` = `you/your-state`
-   * variable `AGENT_COMMAND` = the command that runs one agent (see below)
-   * secret `STATE_REPO_TOKEN` = a fine-grained PAT with **Contents: read and
-     write only on the state repo** (and Metadata: read). If the state repo is
-     the same repo, `GITHUB_TOKEN` works for a test, but production should use
-     a scoped token.
-3. Do a short dry run: **Actions → Dayloop relay → Run workflow** with
+   commit, or use the demo's same-repo `state-demo` branch for a test. Do not
+   use the default branch of a public code repo for sensitive state.
+2. In the code repo, set repository variables:
+   * `LOOP_COMMAND` = the long-running command for one block (e.g.
+     `hermes gateway run --accept-hooks --external-supervisor`, or
+     `bash examples/demo_agent.sh` for the demo). It should stay resident until
+     the block budget ends.
+   * `STATE_REPO` = `you/your-state`
+   * `STATE_BRANCH` = state branch (default `main`)
+   * `STATE_PATH` = state directory in the workspace to sync (default `state`)
+   * `BLOCK_SECONDS` = `19800` (5.5h; allowed range 60..19800)
+   * `MAX_BLOCKS` = `0` for unlimited, or a number to stop after that many blocks
+   * `ON_FAILURE` = `stop` (default) or `continue`
+   * optional: `CHECKPOINT_SECONDS=300`, `AGENT_RESTARTS=2`,
+     `AGENT_MODE=resident`, `TASK_FILE=tasks/daily.md`
+3. Set secret `STATE_REPO_TOKEN` = a fine-grained PAT with **Contents: read and
+   write only on the state repo** (and Metadata: read), if the state repo is
+   separate. If it is the same repo, `GITHUB_TOKEN` works for a test, but a
+   scoped token is better for production.
+4. Actions → **Dayloop loop** → Run workflow with `demo=false`,
+   `block_index=0`, `chain=true`. The first block runs, saves, and dispatches
+   block 1, and so on. Each block's summary shows status, final save,
+   checkpoints, restarts, and whether it should chain.
+5. To stop: cancel the newest run in the chain (the current block is allowed to
+   finish its grace/save), or set `MAX_BLOCKS` and start a fresh chain. There
+   is no hidden scheduler: the chain is the scheduler.
+
+The demo (`dayloop-demo.yml`) is the self-contained test of this path: stub
+agent, the same repo's `state-demo` branch, no secrets. Run **Actions →
+Dayloop demo → Run workflow** with 3 blocks × 60s (default); the three
+`Dayloop loop` runs should succeed and block 2 should log `carried=block=1`.
+
+### C. Optional bounded window (`dayloop-window.yml`)
+
+Use this only when you want a fixed window/plan (for example a 24h window with
+a final short block) instead of an unlimited self-chain. It uses the same
+supervisor/state sync plus `scripts/plan.py` to validate the window and blocks.
+
+1. Create a **private** state repo as in B.
+2. Set `STATE_REPO`, `AGENT_COMMAND` (the command for one block; the bounded
+   workflow uses `AGENT_COMMAND` while the perpetual loop uses `LOOP_COMMAND`),
+   and secret `STATE_REPO_TOKEN` as in B.
+3. Dry run: **Actions → Dayloop window → Run workflow** with
    `block_seconds=120`, `max_blocks=2`, `duration_seconds=300`,
    `on_failure=stop`. Check the plan, the block result, and the state repo.
-4. Then run the real window: `block_seconds=19800` (5.5h),
-   `max_blocks=5`, `duration_seconds=86400` (24h), or pass `end_at`.
-5. The relay is started by a manual dispatch or by an external dispatcher. It
-   does not self-start from cron; see
-   [docs/USAGE.md](docs/USAGE.md#starting-a-window) for the options and the
-   caveats. The first block must be dispatched (or the chain started) at least
-   once.
+4. Real window: `block_seconds=19800`, `max_blocks=5`, `duration_seconds=86400`
+   (24h), or pass `end_at`.
+5. Start it with a manual dispatch or an external dispatcher; it does not
+   self-start from cron. See [docs/USAGE.md](docs/USAGE.md#starting-a-window)
+   for the options and caveats.
 
-`AGENT_COMMAND` receives these environment variables: `TASK_FILE`,
+The block command (`AGENT_COMMAND` in the bounded workflow, `LOOP_COMMAND` in
+the loop) receives these environment variables: `TASK_FILE`,
 `BLOCK_INDEX`, `BLOCK_START_EPOCH`, `BLOCK_END_EPOCH`, `BLOCK_SECONDS`,
 `RUN_ID`, `RUN_DIR`, `WORKSPACE`, `STATE_DIR`, `AGENT_MODE`. For Hermes, a
 typical command is:
@@ -100,9 +140,11 @@ are part of your agent/environment setup. See
 [docs/USAGE.md](docs/USAGE.md#adoption-mode-b--inside-the-existing-hermes-repo)
 for adopting this inside `ysrg2003/hermes`.
 
-## The default 24h plan
+## Optional bounded window: the default 24h plan
 
-With `block_seconds=19800` (5.5h), `duration_seconds=86400`, `max_blocks=5`:
+This section describes `dayloop-window.yml`; the perpetual loop in B does not
+use a fixed window. With `block_seconds=19800` (5.5h),
+`duration_seconds=86400`, `max_blocks=5`:
 
 | Block | Start offset | Duration | End offset |
 | --- | ---: | ---: | ---: |
@@ -193,7 +235,12 @@ repo private.
 * The demo workflow is the integration test: three chained blocks, state
   restore between blocks, and a `fail_block` mode for stop-on-failure.
 
-<!-- DEMO-EVIDENCE: filled after the first real GitHub Actions run -->
+**Verified with a real GitHub Actions chain (3 blocks × 60s, stub agent):**
+three `Dayloop loop` runs succeeded in sequence (`53099365719`,
+`53099516442`, `53099631866`), each `status=budget`, `ok=true`,
+`final_save_ok=true`, with `should_chain=true` for blocks 0 and 1 and `false`
+for block 2. The state branch contained block 2's log with
+`carried=block=1`. The unit suite passes 12 tests.
 
 ## Limitations / honest caveats
 
@@ -220,8 +267,9 @@ repo private.
 ## Repository layout
 
 ```
-.github/workflows/dayloop.yml          the relay (manual dispatch + repository_dispatch)
-.github/workflows/dayloop-demo.yml     starts a short chained demo (no secrets)
+.github/workflows/loop.yml             perpetual self-chain (manual dispatch + dispatch)
+.github/workflows/dayloop-window.yml   optional bounded window with a deterministic plan
+.github/workflows/dayloop-demo.yml     starts a short chained loop demo (no secrets)
 .github/workflows/tests.yml            unit tests / syntax checks
 scripts/plan.py                        deterministic block plan + validation
 scripts/dayloop_supervisor.py          per-block supervisor (restarts/checkpoints/result)

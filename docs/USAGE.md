@@ -7,11 +7,50 @@ This guide covers:
   (any agent command).
 * **Adoption mode B** — inside the existing `ysrg2003/hermes` repository (or any
   Hermes deployment), including the state-layout mapping.
+* **Simple perpetual loop (`loop.yml`, recommended)** — the direct answer to
+  "run all day": a block, a state save, and an automatic dispatch of the next
+  block, chained until failure/max blocks/cancel.
+* **Adoption mode A** — the relay as a standalone system in a new/existing repo
+  (any agent command), using `loop.yml` or the optional bounded window.
+* **Adoption mode B** — inside the existing `ysrg2003/hermes` repository (or any
+  Hermes deployment), including the state-layout mapping.
 * **Adoption mode C** — a non-Hermes command/script (queue worker, poller, job).
 * Configuration reference, starting/stopping/recovery, and security notes.
 
-The relay itself is only the block/plan/state/chain machinery. Your agent command
-does the actual work.
+The relay itself is only the block/state/chain machinery (plus an optional
+plan for the bounded window). Your agent command does the actual work.
+
+---
+
+## 0. Simple perpetual loop (recommended, `loop.yml`)
+
+This is the direct answer to "run all day": the workflow runs one block (default
+5.5h, under the 6h job cap), saves state, and dispatches the next block with a
+`repository_dispatch`. It keeps chaining until a block fails
+(`ON_FAILURE=stop` by default), `MAX_BLOCKS` is reached, or you cancel it.
+
+1. Set the code repo variables:
+   * `LOOP_COMMAND` — the long-running command for one block
+   * `STATE_REPO` — private state repo
+   * `STATE_BRANCH` — default `main`
+   * `STATE_PATH` — state directory to sync (default `state`)
+   * `BLOCK_SECONDS` — default `19800` (5.5h; 60..19800 allowed)
+   * `MAX_BLOCKS` — `0` = unlimited, or a count to stop
+   * `ON_FAILURE` — `stop` (default) or `continue`
+   * optional: `CHECKPOINT_SECONDS=300`, `AGENT_RESTARTS=2`,
+     `AGENT_MODE=resident`, `TASK_FILE=tasks/daily.md`
+2. Set secret `STATE_REPO_TOKEN` only if the state repo is separate and
+   `GITHUB_TOKEN` is not enough (fine-grained PAT, Contents read/write on the
+   state repo).
+3. Actions → **Dayloop loop** → Run workflow (`demo=false`, `block_index=0`,
+   `chain=true`). The first block runs, saves, and dispatches the next.
+4. Stop by cancelling the newest chain run or setting `MAX_BLOCKS`; the current
+   block gets its grace/final save. There is no cron/hidden scheduler.
+5. Test first with **Dayloop demo** (stub agent, same-repo `state-demo` branch,
+   no secrets; 3×60s by default). It must show three successful loop runs and
+   `carried=block=1` in block 2's log.
+
+For a bounded 24h window/plan, use `dayloop-window.yml` (section C below).
 
 ---
 
@@ -97,12 +136,16 @@ Use this when your agent is already runnable as a command and you want the
 
 Pick one:
 
-* Copy `.github/workflows/dayloop.yml`, `dayloop-demo.yml`, `tests.yml`,
-  `scripts/`, `tests/`, `examples/`, `tasks/`, and the docs into your repo, or
+* Copy `.github/workflows/loop.yml` (perpetual chain) and/or
+  `.github/workflows/dayloop-window.yml` (bounded window),
+  `dayloop-demo.yml`, `tests.yml`, `scripts/`, `tests/`, `examples/`, `tasks/`,
+  and the docs into your repo, or
 * run `scripts/init.py --out . --state-repo <owner>/<state> --agent-command "<command>" --push`.
 
-Keep `dayloop-demo.yml` and `tests.yml` if you want the smoke test/CI; they are
-not required for production.
+Use `loop.yml` for the unlimited self-chain described in section 0; use
+`dayloop-window.yml` for a fixed 24h/bounded window with the plan. Keep
+`dayloop-demo.yml` and `tests.yml` if you want the smoke test/CI; they are not
+required for production.
 
 ### 3.2 Create the state repo
 

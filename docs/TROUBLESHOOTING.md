@@ -3,7 +3,7 @@
 Start with the run summary and the block result:
 
 ```bash
-gh run list --workflow=dayloop.yml --limit 10
+gh run list --workflow=dayloop-window.yml --limit 10
 gh run view <run-id>          # steps + summary
 gh run watch <run-id>
 gh run view <run-id> --log | grep -E 'dayloop|state_sync|Error|error' | tail -80
@@ -74,7 +74,7 @@ the result table.
 1. Note the run start/end, block index, and status from the summary/logs.
 2. Inspect `run/block-<index>.json`, `heartbeat.json`, and `supervisor.log` in the
    state repo (or the run logs).
-3. Fix the cause. If you need to re-run that block, dispatch `dayloop.yml`
+3. Fix the cause. If you need to re-run that block, dispatch `dayloop-window.yml`
    manually with the same `run_start_epoch`/`end_at` (or duration), `block_index`
    set to the block, and the same agent/state settings. The plan is deterministic,
    so the slot times match; the supervisor will run that slot (or mark it

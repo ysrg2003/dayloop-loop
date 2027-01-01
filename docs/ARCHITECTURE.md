@@ -311,9 +311,11 @@ testing) would compare an epoch against uptime and never budget.
 * The state repo must have an initial commit/branch; a missing branch fails the
   checkout/restore with a clear error.
 
-## 2.5 The workflow (`.github/workflows/dayloop.yml`)
+## 2.5 The bounded window workflow (`.github/workflows/dayloop-window.yml`)
 
-Triggers: `workflow_dispatch` and `repository_dispatch` (`dayloop`).
+Triggers: `workflow_dispatch` and `repository_dispatch` (`dayloop-window`). The
+perpetual loop (`loop.yml`, 2.5a) is the simpler default; this workflow is for
+fixed windows/plans.
 
 1. **Checkout relay**.
 2. **Resolve plan/run identity**: normalize booleans/mode/failure policy; require
@@ -347,7 +349,34 @@ The job timeout is 360m; the block cap is 19800s.
 The demo workflow (`dayloop-demo.yml`) creates a `state-demo` branch if needed,
 dispatches the first block with `demo=true`, the stub agent, 15s checkpoints, 0
 restarts, and the requested block count/duration/failure index. The chain runs
-are ordinary `dayloop.yml` runs.
+are ordinary `dayloop-window.yml` runs.
+
+### 2.5a The perpetual loop (`.github/workflows/loop.yml`)
+
+Triggers: `workflow_dispatch` and `repository_dispatch` (`loop`).
+
+1. Resolve one block: `LOOP_COMMAND` (or the demo stub), `STATE_REPO`,
+   `STATE_BRANCH`, `STATE_PATH`, `BLOCK_SECONDS` (input/override or repo
+   variable, 60..19800), `MAX_BLOCKS` (0 = unlimited), `ON_FAILURE`,
+   `CHECKPOINT_SECONDS`, `AGENT_RESTARTS`, `AGENT_MODE`. Compute `IS_LAST` from
+   `MAX_BLOCKS`/`BLOCK_INDEX`, a block window now→now+duration, and a run id.
+   No plan is needed: each run is one fixed-duration block.
+2. Checkout/restore/save exactly as 2.5, with `STATE_ITEMS=STATE_PATH` (plus
+   the always-synced `run/` logs).
+3. Run the block with the supervisor; `IS_LAST` decides whether the result
+   should chain. Demo mode uses `bash examples/demo_agent.sh` and this repo's
+   `state-demo` branch (no secrets).
+4. Read `run/block-<i>.json`, write the summary, and chain with
+   `repository_dispatch` (`event_type=loop`) carrying only `block_index`,
+   `block_seconds`, `max_blocks`, `chain`, `demo`, and `fail_block` (6 payload
+   properties). The next run re-resolves the static config from the repo
+   variables/demo mode, so the payload stays small.
+5. Final gate: same matrix (block failure + `ON_FAILURE=stop` → red;
+   `continue` → yellow/success; chain failure → red; last block → no chain).
+
+This is the primary "runs all day by restarting itself" workflow: manual or
+dispatcher-started, no cron/hidden scheduler. The bounded 2.5 workflow adds the
+deterministic window plan; the perpetual loop does not need a fixed end.
 
 ## 2.6 State machine and failure matrix
 

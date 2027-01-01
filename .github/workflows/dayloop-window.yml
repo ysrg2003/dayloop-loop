@@ -1,4 +1,4 @@
-name: Dayloop relay
+name: Dayloop window
 
 # A bounded, self-chaining relay for work that must run across many disposable
 # CI runners (for example a 24h window).  Each job runs one time-boxed block,
