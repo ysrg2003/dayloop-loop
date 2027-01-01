@@ -13,3 +13,10 @@
 [dayloop] 2027-01-01T06:17:35Z starting agent: bash examples/demo_agent.sh
 [dayloop] 2027-01-01T06:18:40Z start block=2 run=20270101T061839Z-state-demo mode=resident slot=1798784319..1798784379 hard_stop=1798784373 restarts=2 checkpoint=300s
 [dayloop] 2027-01-01T06:18:40Z starting agent: bash examples/demo_agent.sh
+[dayloop] 2027-01-01T07:01:59Z start block=0 run=1798786918-state-demo mode=resident slot=1798786918..1798786978 hard_stop=1798786972 restarts=2 checkpoint=300s
+[dayloop] 2027-01-01T07:01:59Z starting agent: examples/demo_agent.sh
+[dayloop] 2027-01-01T07:01:59Z agent exited code=126 before the slot ended (restart 1/2)
+[dayloop] 2027-01-01T07:02:00Z starting agent: examples/demo_agent.sh
+[dayloop] 2027-01-01T07:02:00Z agent exited code=126 before the slot ended (restart 2/2)
+[dayloop] 2027-01-01T07:02:02Z starting agent: examples/demo_agent.sh
+[dayloop] 2027-01-01T07:02:02Z agent exited code=126 before the slot ended (restart 3/2)
