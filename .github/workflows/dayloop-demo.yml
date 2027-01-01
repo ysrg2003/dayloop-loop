@@ -68,42 +68,12 @@ jobs:
           FAIL_BLOCK: ${{ inputs.fail_block }}
         run: |
           set -euo pipefail
-          START=$(date +%s)
-          END=$((START + BLOCKS * BLOCK_SECONDS))
-          END_AT=$(date -u -d "@$END" +%Y-%m-%dT%H:%M:%SZ)
-          # The input is 1-based (0 = never); the agent/supervisor use 0-based
-          # indices with -1 as "never".
-          FAIL_INDEX=-1
-          if [ "$FAIL_BLOCK" -gt 0 ] 2>/dev/null; then
-            FAIL_INDEX=$((FAIL_BLOCK - 1))
-          fi
-          export FAIL_INDEX
-          CONFIG_JSON=$(python3 - <<'PY'
-          import json, os
-          cfg = {
-              "agent_command": "examples/demo_agent.sh",
-              "task_file": "tasks/daily.md",
-              "agent_mode": "resident",
-              "block_seconds": int(os.environ["BLOCK_SECONDS"]),
-              "max_blocks": int(os.environ["BLOCKS"]),
-              "checkpoint_seconds": 15,
-              "agent_restarts": 0,
-              "on_failure": "stop",
-              "demo": True,
-              "demo_fail_block": int(os.environ["FAIL_INDEX"]),
-              "state_prefix": "",
-              "state_items": "",
-          }
-          print(json.dumps(cfg, separators=(",", ":")))
-          PY
-          )
-          echo "Dispatching ${BLOCKS} block(s), ${BLOCK_SECONDS}s each: $START -> $END"
+          echo "Dispatching demo loop: ${BLOCKS} block(s) x ${BLOCK_SECONDS}s, fail_block=${FAIL_BLOCK} (1-based, 0=never)"
           gh api "repos/${{ github.repository }}/dispatches" --method POST \
-            -f event_type=dayloop \
+            -f event_type=loop \
             -f client_payload[block_index]=0 \
-            -f client_payload[run_start_epoch]=$START \
-            -f client_payload[end_at]=$END_AT \
+            -f client_payload[block_seconds]=$BLOCK_SECONDS \
+            -f client_payload[max_blocks]=$BLOCKS \
             -f client_payload[chain]=true \
-            -f client_payload[state_repo]=${{ github.repository }} \
-            -f client_payload[state_branch]=state-demo \
-            -f client_payload[config_json]="$CONFIG_JSON"
+            -f client_payload[demo]=true \
+            -f client_payload[fail_block]=$FAIL_BLOCK

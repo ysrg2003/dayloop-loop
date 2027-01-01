@@ -1,0 +1,343 @@
+name: Dayloop loop
+
+# Perpetual self-chaining relay: one job runs one time-boxed block (default
+# 5.5h, under the 6h job cap), saves state, and dispatches the next block with
+# repository_dispatch.  The chain continues until the block fails (default
+# ON_FAILURE=stop), the block count reaches MAX_BLOCKS, or you cancel it.
+#
+# Static config lives in repository variables (or in demo mode below):
+#   LOOP_COMMAND      command that runs one block (required unless demo=true)
+#   STATE_REPO        private state repo (required unless demo=true)
+#   STATE_BRANCH      state branch (default main)
+#   STATE_PATH        state directory in the workspace to sync (default state)
+#   BLOCK_SECONDS     block length (default 19800 = 5.5h)
+#   MAX_BLOCKS        max blocks before stopping (0/default = unlimited)
+#   ON_FAILURE        stop (default) or continue
+#   CHECKPOINT_SECONDS, AGENT_RESTARTS, AGENT_MODE, TASK_FILE
+#
+# The demo uses the built-in stub agent and this repo's state-demo branch; no
+# secrets are needed.  See README.md / docs/USAGE.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      block_index:
+        description: "Block index to run (0-based)"
+        type: string
+        default: "0"
+      block_seconds:
+        description: "Override block seconds for this run (empty = variable)"
+        type: string
+        default: ""
+      max_blocks:
+        description: "Override max blocks (0/empty = unlimited)"
+        type: string
+        default: ""
+      chain:
+        description: "Dispatch the next block when this one completes"
+        type: boolean
+        default: true
+      demo:
+        description: "Use the built-in demo agent and this repo's state-demo branch"
+        type: boolean
+        default: false
+      fail_block:
+        description: "Demo only: fail this block number (1-based, 0 = never)"
+        type: string
+        default: "0"
+
+  repository_dispatch:
+    types: [loop]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  # One chain per state repo/branch; a manual run queues rather than writing
+  # the same state concurrently.
+  group: "dayloop-loop-${{ (github.event.client_payload.demo == 'true' || github.event.client_payload.demo == true || inputs.demo == true) && github.repository || vars.STATE_REPO }}-${{ (github.event.client_payload.demo == 'true' || github.event.client_payload.demo == true || inputs.demo == true) && 'state-demo' || (vars.STATE_BRANCH || 'main') }}"
+  cancel-in-progress: false
+
+env:
+  WORKSPACE: ${{ github.workspace }}
+  STATE_DIR: ${{ github.workspace }}/.state
+  # Repository variables (static config)
+  LOOP_COMMAND: ${{ vars.LOOP_COMMAND }}
+  STATE_REPO_VAR: ${{ vars.STATE_REPO }}
+  STATE_BRANCH_VAR: ${{ vars.STATE_BRANCH }}
+  STATE_PATH_VAR: ${{ vars.STATE_PATH }}
+  BLOCK_SECONDS_VAR: ${{ vars.BLOCK_SECONDS }}
+  MAX_BLOCKS_VAR: ${{ vars.MAX_BLOCKS }}
+  ON_FAILURE_VAR: ${{ vars.ON_FAILURE }}
+  CHECKPOINT_VAR: ${{ vars.CHECKPOINT_SECONDS }}
+  RESTARTS_VAR: ${{ vars.AGENT_RESTARTS }}
+  AGENT_MODE_VAR: ${{ vars.AGENT_MODE }}
+  TASK_FILE: ${{ vars.TASK_FILE || 'tasks/daily.md' }}
+  # Per-run overrides / dispatch payload
+  BLOCK_INDEX: ${{ github.event.client_payload.block_index || inputs.block_index || '0' }}
+  BLOCK_SECONDS_INPUT: ${{ github.event.client_payload.block_seconds || inputs.block_seconds || '' }}
+  MAX_BLOCKS_INPUT: ${{ github.event.client_payload.max_blocks || inputs.max_blocks || '' }}
+  CHAIN: ${{ github.event.client_payload.chain || inputs.chain || 'true' }}
+  DEMO: ${{ github.event.client_payload.demo || inputs.demo || false }}
+  FAIL_BLOCK: ${{ github.event.client_payload.fail_block || inputs.fail_block || '0' }}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    # Block cap 19800s (330m) leaves 30m under the 360m job cap for setup,
+    # checkpoint/final save, summary, and the chain dispatch.
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout relay
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Resolve block configuration
+        id: resolve
+        run: |
+          set -euo pipefail
+          normalize() {
+            case "$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]')" in
+              true|1|yes) printf 'true' ;;
+              false|0|no|"") printf 'false' ;;
+              *) printf '%s' "$1" ;;
+            esac
+          }
+
+          DEMO_MODE="$(normalize "$DEMO")"
+          CHAIN="$(normalize "$CHAIN")"
+
+          if [ "$DEMO_MODE" = "true" ]; then
+            COMMAND="bash examples/demo_agent.sh"
+            STATE_REPO="$GITHUB_REPOSITORY"
+            STATE_BRANCH="state-demo"
+            STATE_PATH="run"
+            FAIL_INDEX=-1
+            if [ "${FAIL_BLOCK:-0}" -gt 0 ] 2>/dev/null; then
+              FAIL_INDEX=$((FAIL_BLOCK - 1))
+            fi
+          else
+            COMMAND="${LOOP_COMMAND:-}"
+            STATE_REPO="${STATE_REPO_VAR:-}"
+            STATE_BRANCH="${STATE_BRANCH_VAR:-main}"
+            STATE_PATH="${STATE_PATH_VAR:-state}"
+            FAIL_INDEX=-1
+          fi
+
+          BLOCK_SECONDS="${BLOCK_SECONDS_INPUT:-${BLOCK_SECONDS_VAR:-19800}}"
+          MAX_BLOCKS="${MAX_BLOCKS_INPUT:-${MAX_BLOCKS_VAR:-0}}"
+          ON_FAILURE="${ON_FAILURE_VAR:-stop}"
+          CHECKPOINT_SECONDS="${CHECKPOINT_VAR:-300}"
+          AGENT_RESTARTS="${RESTARTS_VAR:-2}"
+          AGENT_MODE="${AGENT_MODE_VAR:-resident}"
+
+          case "$BLOCK_SECONDS" in
+            ''|*[!0-9]*) echo "::error::block_seconds must be a number"; exit 1 ;;
+          esac
+          case "$MAX_BLOCKS" in
+            ''|*[!0-9]*) echo "::error::max_blocks must be a number (0 = unlimited)"; exit 1 ;;
+          esac
+          if [ "$BLOCK_SECONDS" -lt 60 ] || [ "$BLOCK_SECONDS" -gt 19800 ]; then
+            echo "::error::block_seconds must be between 60 and 19800 (5.5h)"
+            exit 1
+          fi
+          if [ "$MAX_BLOCKS" -gt 0 ] && [ "$MAX_BLOCKS" -lt 1 ]; then
+            echo "::error::max_blocks must be 0 (unlimited) or >= 1"
+            exit 1
+          fi
+          if [ "$ON_FAILURE" != "stop" ] && [ "$ON_FAILURE" != "continue" ]; then
+            echo "::error::ON_FAILURE must be stop or continue"
+            exit 1
+          fi
+          if [ "$AGENT_MODE" != "resident" ] && [ "$AGENT_MODE" != "task" ]; then
+            echo "::error::AGENT_MODE must be resident or task"
+            exit 1
+          fi
+          if [ "$DEMO_MODE" != "true" ] && [ -z "$COMMAND" ]; then
+            echo "::error::LOOP_COMMAND is empty. Set the repository variable LOOP_COMMAND (or use demo=true)."
+            exit 1
+          fi
+          if [ -z "$STATE_REPO" ]; then
+            echo "::error::STATE_REPO is empty. Set the repository variable STATE_REPO (or use demo=true)."
+            exit 1
+          fi
+
+          if [ "$MAX_BLOCKS" -gt 0 ] && [ "$((BLOCK_INDEX + 1))" -ge "$MAX_BLOCKS" ]; then
+            IS_LAST=true
+          else
+            IS_LAST=false
+          fi
+
+          NOW=$(date +%s)
+          BLOCK_START=$NOW
+          BLOCK_END=$((NOW + BLOCK_SECONDS))
+          RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-${STATE_BRANCH}"
+
+          {
+            echo "AGENT_COMMAND=$COMMAND"
+            echo "COMMAND=$COMMAND"
+            echo "STATE_REPO=$STATE_REPO"
+            echo "STATE_BRANCH=$STATE_BRANCH"
+            echo "STATE_PATH=$STATE_PATH"
+            echo "STATE_ITEMS=$STATE_PATH"
+            echo "STATE_PREFIX="
+            echo "BLOCK_SECONDS=$BLOCK_SECONDS"
+            echo "MAX_BLOCKS=$MAX_BLOCKS"
+            echo "IS_LAST=$IS_LAST"
+            echo "ON_FAILURE=$ON_FAILURE"
+            echo "CHECKPOINT_SECONDS=$CHECKPOINT_SECONDS"
+            echo "AGENT_RESTARTS=$AGENT_RESTARTS"
+            echo "AGENT_MODE=$AGENT_MODE"
+            echo "DEMO_MODE=$DEMO_MODE"
+            echo "CHAIN=$CHAIN"
+            echo "DEMO_FAIL_BLOCK=$FAIL_INDEX"
+            echo "RUN_ID=$RUN_ID"
+            echo "BLOCK_START_EPOCH=$BLOCK_START"
+            echo "BLOCK_END_EPOCH=$BLOCK_END"
+          } >> "$GITHUB_ENV"
+
+          {
+            echo "### Dayloop block ${BLOCK_INDEX}"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Mode | $([ "$DEMO_MODE" = "true" ] && echo demo || echo production) |"
+            echo "| Command | ${COMMAND} |"
+            echo "| State | ${STATE_REPO}@${STATE_BRANCH} (path: ${STATE_PATH}) |"
+            echo "| Block | ${BLOCK_SECONDS}s (index ${BLOCK_INDEX}, last=${IS_LAST}) |"
+            echo "| Max blocks | ${MAX_BLOCKS} (0 = unlimited) |"
+            echo "| Chain | ${CHAIN} |"
+            echo "| On failure | ${ON_FAILURE} |"
+            echo "| Agent mode | ${AGENT_MODE} |"
+            echo ""
+            echo "Block window: ${BLOCK_START} -> ${BLOCK_END} (epoch)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout state repo
+        if: steps.resolve.outcome == 'success'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ (github.event.client_payload.demo == 'true' || github.event.client_payload.demo == true || inputs.demo == true) && github.repository || vars.STATE_REPO }}
+          ref: ${{ (github.event.client_payload.demo == 'true' || github.event.client_payload.demo == true || inputs.demo == true) && 'state-demo' || (vars.STATE_BRANCH || 'main') }}
+          path: .state
+          token: ${{ secrets.STATE_REPO_TOKEN || github.token }}
+          persist-credentials: false
+
+      - name: Restore state
+        if: steps.resolve.outcome == 'success'
+        run: bash scripts/state_sync.sh restore
+        env:
+          STATE_REPO_TOKEN: ${{ secrets.STATE_REPO_TOKEN || github.token }}
+
+      - name: Run block
+        id: run
+        if: steps.resolve.outcome == 'success'
+        continue-on-error: true
+        run: python3 scripts/dayloop_supervisor.py
+        env:
+          SHUTDOWN_MARGIN_SECONDS: "120"
+          BLOCK_LAG_GRACE_SECONDS: "900"
+          RUN_DIR: ${{ github.workspace }}/run
+          BLOCK_RESULT_PATH: ${{ github.workspace }}/run/block-${{ env.BLOCK_INDEX }}.json
+          TASK_FILE: ${{ env.TASK_FILE }}
+          STATE_REPO_TOKEN: ${{ secrets.STATE_REPO_TOKEN || github.token }}
+
+      - name: Read result and write summary
+        id: read
+        if: always()
+        run: |
+          set -euo pipefail
+          RESULT="run/block-${BLOCK_INDEX}.json"
+          if [ -f "$RESULT" ]; then
+            python3 - "$RESULT" >> "$GITHUB_OUTPUT" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1]))
+          print(f"status={data.get('status', 'unknown')}")
+          print(f"ok={'true' if data.get('ok') else 'false'}")
+          print(f"should_chain={'true' if data.get('should_chain') else 'false'}")
+          print(f"next_index={int(data.get('block_index', 0)) + 1}")
+          print(f"final_save_ok={'true' if data.get('final_save_ok') else 'false'}")
+          print(f"restarts={data.get('restarts', 0)}")
+          print(f"checkpoints={data.get('checkpoints', 0)}")
+          print(f"agent_exit={data.get('agent_exit') if data.get('agent_exit') is not None else ''}")
+          print(f"agent_seconds={data.get('agent_seconds', 0):.1f}")
+          PY
+            python3 - "$RESULT" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1]))
+          print("")
+          print(f"#### Block {data.get('block_index')} result: {data.get('status')}")
+          print("")
+          print("| Field | Value |")
+          print("| --- | --- |")
+          print(f"| Status | `{data.get('status')}` |")
+          print(f"| OK | {str(bool(data.get('ok'))).lower()} |")
+          print(f"| Should chain | {str(bool(data.get('should_chain'))).lower()} |")
+          print(f"| Agent exit | {data.get('agent_exit')} |")
+          print(f"| Restarts | {data.get('restarts')} |")
+          print(f"| Checkpoints | {data.get('checkpoints')} |")
+          print(f"| Final save ok | {str(bool(data.get('final_save_ok'))).lower()} |")
+          print(f"| Agent seconds | {float(data.get('agent_seconds', 0)):.1f} |")
+          if data.get('error'):
+              print(f"| Error | `{data['error'][:500]}` |")
+          PY
+          else
+            {
+              echo "status=missing"
+              echo "ok=false"
+              echo "should_chain=false"
+              echo "next_index=$(((BLOCK_INDEX + 1)))"
+              echo "final_save_ok=false"
+              echo "restarts=0"
+              echo "checkpoints=0"
+            } >> "$GITHUB_OUTPUT"
+            echo "::warning::No block result at $RESULT (the supervisor may have crashed before writing it)."
+          fi
+          echo "chain_enabled=$CHAIN" >> "$GITHUB_OUTPUT"
+
+      - name: Chain next block
+        id: chain
+        if: always() && steps.read.outputs.should_chain == 'true' && steps.read.outputs.chain_enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          NEXT_INDEX=${{ steps.read.outputs.next_index }}
+          echo "Dispatching block ${NEXT_INDEX} (chain)"
+          gh api "repos/${{ github.repository }}/dispatches" --method POST \
+            -f event_type=loop \
+            -f client_payload[block_index]=$NEXT_INDEX \
+            -f client_payload[block_seconds]=$BLOCK_SECONDS \
+            -f client_payload[max_blocks]=$MAX_BLOCKS \
+            -f client_payload[chain]=$CHAIN \
+            -f client_payload[demo]=$DEMO_MODE \
+            -f client_payload[fail_block]=$FAIL_BLOCK
+
+      - name: Final gate
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ "${{ steps.resolve.outcome }}" != "success" ]; then
+            echo "::error::Configuration resolution failed; no block was run."
+            exit 1
+          fi
+          if [ "${{ steps.run.outcome }}" = "success" ]; then
+            if [ "${{ steps.chain.outcome }}" = "failure" ]; then
+              echo "::error::The block completed but chaining the next block failed."
+              exit 1
+            fi
+            exit 0
+          fi
+          if [ "${{ steps.chain.outcome }}" = "failure" ]; then
+            echo "::error::The block failed and chaining the next block also failed."
+            exit 1
+          fi
+          if [ "$ON_FAILURE" = "continue" ]; then
+            echo "::warning::Block failed (see the summary). ON_FAILURE=continue, so the relay keeps going."
+            exit 0
+          fi
+          echo "::error::Block failed and ON_FAILURE=stop. The relay stopped; fix the cause and start a new run (or dispatch the next block manually)."
+          exit 1
