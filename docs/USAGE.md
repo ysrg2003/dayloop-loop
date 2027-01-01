@@ -20,6 +20,23 @@ This guide covers:
 The relay itself is only the block/state/chain machinery (plus an optional
 plan for the bounded window). Your agent command does the actual work.
 
+## Quick start (short path)
+
+1. **No-secrets plumbing test:** Actions → **Dayloop demo** → Run workflow
+   (default 3×60s). Expect three successful `Dayloop loop` runs and
+   `carried=block=1` in block 2.
+2. **Full-day example:** Actions → **Dayloop full-day example (24h)** → Run
+   workflow. Defaults 5×5.5h inside 24h (last block 2h), chained automatically.
+   For a quick check use `blocks=2`, `block_seconds=60`, `duration_seconds=180`
+   (verified). Each run uses a fresh `state-demo-<run_id>` branch.
+3. **Real perpetual:** set `LOOP_COMMAND`, `STATE_REPO`, `STATE_BRANCH`,
+   `STATE_PATH`, `BLOCK_SECONDS=19800`, `MAX_BLOCKS=0`, `ON_FAILURE=stop` (and
+   `STATE_REPO_TOKEN` if the state repo is separate), then
+   Actions → **Dayloop loop** → Run (`demo=false`, block 0, chain true). Stop
+   by cancelling the newest run or setting `MAX_BLOCKS`.
+
+For the bounded 24h/plan mode, use `dayloop-window.yml` (section C).
+
 ---
 
 ## 0. Simple perpetual loop (recommended, `loop.yml`)

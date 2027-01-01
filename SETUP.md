@@ -4,15 +4,15 @@ This repository was initialized with `scripts/init.py`.
 
 | Setting | Value |
 | --- | --- |
-| Target repository | `ysrg2003/hermes-24h-loop` |
+| Target repository | `ysrg2003/dayloop-loop` |
 | Visibility | private |
-| State repository | `ysrg2003/hermes-24h-loop-state` |
+| State repository | `ysrg2003/dayloop-loop-state` |
 | Default loop command (`LOOP_COMMAND`) | `bash examples/demo_agent.sh` |
 
 ## First run checklist
 
 1. Create the state repo (private) and give it at least one commit:
-   `gh repo create ysrg2003/hermes-24h-loop-state --private --add-readme`
+   `gh repo create ysrg2003/dayloop-loop-state --private --add-readme`
 2. In the target repository, set the repository variable `STATE_REPO` to the state repo
    and, if the state repo is a different repository, add the secret `STATE_REPO_TOKEN`
    (fine-grained PAT: Contents read/write on the state repo only).

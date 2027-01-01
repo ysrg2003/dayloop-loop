@@ -44,7 +44,27 @@ For guaranteed instant, always-on messaging, use a small always-on VM/container
 running Hermes under systemd (or Hermes Cloud) and keep this repo as the deploy
 source. GitHub Actions is an on-demand execution environment.
 
-## Quick start
+## Quick start (short path)
+
+1. **No-secrets plumbing test:** Actions → **Dayloop demo** → Run workflow.
+   Default 3 blocks × 60s. Expect three successful `Dayloop loop` runs and
+   `carried=block=1` in block 2's log.
+2. **Full-day example:** Actions → **Dayloop full-day example (24h)** → Run
+   workflow. Defaults: 5 blocks × 5.5h inside a 24h window (the last block is
+   2h), chained automatically. For a quick check use `blocks=2`,
+   `block_seconds=60`, `duration_seconds=180` (verified: two successful window
+   runs, final saves ok, block 1 carries block 0).
+3. **Real perpetual run:** set the repo variables (`LOOP_COMMAND`, `STATE_REPO`,
+   `STATE_BRANCH`, `STATE_PATH`, `BLOCK_SECONDS=19800`, `MAX_BLOCKS=0`,
+   `ON_FAILURE=stop`), add `STATE_REPO_TOKEN` only if the state repo is
+   separate, then Actions → **Dayloop loop** → Run (`demo=false`,
+   `block_index=0`, `chain=true`). Stop by cancelling the newest run or setting
+   `MAX_BLOCKS`.
+
+Details, adoption in another repo, and troubleshooting are below (and in
+`docs/USAGE.md` / `docs/TROUBLESHOOTING.md`).
+
+## Detailed setup
 
 ### A. Demo with no secrets (about 5 minutes)
 
@@ -268,6 +288,7 @@ for block 2. The state branch contained block 2's log with
 
 ```
 .github/workflows/loop.yml             perpetual self-chain (manual dispatch + dispatch)
+.github/workflows/example-full-day.yml full-day example (5x5.5h/24h, stub agent, fresh state branch)
 .github/workflows/dayloop-window.yml   optional bounded window with a deterministic plan
 .github/workflows/dayloop-demo.yml     starts a short chained loop demo (no secrets)
 .github/workflows/tests.yml            unit tests / syntax checks
