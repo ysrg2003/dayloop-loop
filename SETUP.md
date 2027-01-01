@@ -7,7 +7,7 @@ This repository was initialized with `scripts/init.py`.
 | Target repository | `ysrg2003/dayloop-loop` |
 | Visibility | private |
 | State repository | `ysrg2003/dayloop-loop-state` |
-| Default loop command (`LOOP_COMMAND`) | `bash examples/demo_agent.sh` |
+| Default loop command (`LOOP_COMMAND`) | `bash examples/heartbeat.sh` |
 
 ## First run checklist
 
@@ -16,9 +16,9 @@ This repository was initialized with `scripts/init.py`.
 2. In the target repository, set the repository variable `STATE_REPO` to the state repo
    and, if the state repo is a different repository, add the secret `STATE_REPO_TOKEN`
    (fine-grained PAT: Contents read/write on the state repo only).
-3. Set the repository variable `LOOP_COMMAND` to the long-running command for one
-   block, or pass the command at dispatch. For the optional bounded window, also
-   set `AGENT_COMMAND`.
+3. Set the repository variable `LOOP_COMMAND` to the command/workflow for one
+   block (any command/workflow, not just AI), or pass it at dispatch. For the
+   optional bounded window, also set `AGENT_COMMAND`.
 4. Run the demo first: Actions → Dayloop demo → Run workflow. It uses a dedicated
    `state-demo` branch and needs no secrets.
 5. Then start the perpetual chain with Dayloop loop → Run workflow: a short block

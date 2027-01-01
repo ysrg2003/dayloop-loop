@@ -9,9 +9,9 @@ name: Dayloop unlimited example (keeps chaining)
 # Defaults: block_seconds=19800 (5.5h), max_blocks=0 (unlimited).
 # Quick check (short): block_seconds=60, max_blocks=3.
 #
-# Demo only: built-in stub agent + this repo's state-demo branch, no secrets.
-# For a real unlimited run, use Dayloop loop with LOOP_COMMAND and a private
-# state repo (or copy this workflow and change the demo flag/config).
+# Demo only: generic non-AI heartbeat command + this repo's state-demo branch,
+# no secrets. For any command/workflow, use Dayloop loop with LOOP_COMMAND
+# (non-demo) or your own command; the loop is not AI-specific.
 
 on:
   workflow_dispatch:

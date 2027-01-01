@@ -15,8 +15,9 @@ name: Dayloop loop
 #   ON_FAILURE        stop (default) or continue
 #   CHECKPOINT_SECONDS, AGENT_RESTARTS, AGENT_MODE, TASK_FILE
 #
-# The demo uses the built-in stub agent and this repo's state-demo branch; no
-# secrets are needed.  See README.md / docs/USAGE.md.
+# The demo uses a generic non-AI heartbeat command and this repo's state-demo
+# branch; no secrets are needed.  For any command/workflow, use the non-demo
+# mode with LOOP_COMMAND (or set the repository variable).  See README.md / docs/USAGE.md.
 
 on:
   workflow_dispatch:
@@ -111,7 +112,7 @@ jobs:
           CHAIN="$(normalize "$CHAIN")"
 
           if [ "$DEMO_MODE" = "true" ]; then
-            COMMAND="bash examples/demo_agent.sh"
+            COMMAND="bash examples/heartbeat.sh"
             STATE_REPO="$GITHUB_REPOSITORY"
             STATE_BRANCH="state-demo"
             STATE_PATH="run"

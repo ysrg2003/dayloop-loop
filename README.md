@@ -44,6 +44,22 @@ For guaranteed instant, always-on messaging, use a small always-on VM/container
 running Hermes under systemd (or Hermes Cloud) and keep this repo as the deploy
 source. GitHub Actions is an on-demand execution environment.
 
+## Any command/workflow, not just an AI agent
+
+The loop is a runner, not an AI runtime. `LOOP_COMMAND` (or the demo command in
+the example) can be:
+
+* a long-running shell script/service (the repo's `examples/heartbeat.sh` is a
+  non-AI example);
+* a one-shot command — the supervisor restarts it within the block up to
+  `AGENT_RESTARTS`, or wrap it in a loop;
+* a GitHub workflow: use `gh workflow run <workflow>` (or
+  `gh api repos/<owner>/<repo>/dispatches -f event_type=...`) as the command;
+  each block triggers it and the loop continues.
+
+The unlimited example defaults to the non-AI heartbeat. Hermes/AI is only one
+use case. `/init --command` accepts any command/workflow.
+
 ## Quick start (short path)
 
 1. **No-secrets plumbing test:** Actions → **Dayloop demo** → Run workflow.
@@ -56,14 +72,15 @@ source. GitHub Actions is an on-demand execution environment.
    three successful loop runs, final saves ok, block 2 carries block 1). With
    the default `max_blocks=0`, a live test ran blocks 0-2 successfully and
    dispatched block 3 (then canceled to stop the test), confirming there is no
-   24h/day cap. The bounded 24h window is the optional
-   `dayloop-window.yml`/section C.
+   24h/day cap. The example's default command is the non-AI heartbeat; set
+   `LOOP_COMMAND` (or the loop's non-demo mode) for your command/workflow.
+   The bounded 24h window is the optional `dayloop-window.yml`/section C.
 3. **Real perpetual run:** set the repo variables (`LOOP_COMMAND`, `STATE_REPO`,
    `STATE_BRANCH`, `STATE_PATH`, `BLOCK_SECONDS=19800`, `MAX_BLOCKS=0`,
-   `ON_FAILURE=stop`), add `STATE_REPO_TOKEN` only if the state repo is
+   `ON_FAILURE=stop`), add   `STATE_REPO_TOKEN` only if the state repo is
    separate, then Actions → **Dayloop loop** → Run (`demo=false`,
-   `block_index=0`, `chain=true`). Stop by cancelling the newest run or setting
-   `MAX_BLOCKS`.
+   `block_index=0`, `chain=true`). `LOOP_COMMAND` can be any command/workflow
+   (not just AI). Stop by cancelling the newest run or setting `MAX_BLOCKS`.
 
 Details, adoption in another repo, and troubleshooting are below (and in
 `docs/USAGE.md` / `docs/TROUBLESHOOTING.md`).
@@ -101,10 +118,11 @@ once.
    commit, or use the demo's same-repo `state-demo` branch for a test. Do not
    use the default branch of a public code repo for sensitive state.
 2. In the code repo, set repository variables:
-   * `LOOP_COMMAND` = the long-running command for one block (e.g.
-     `hermes gateway run --accept-hooks --external-supervisor`, or
-     `bash examples/demo_agent.sh` for the demo). It should stay resident until
-     the block budget ends.
+   * `LOOP_COMMAND` = the command/workflow for one block (any command/workflow,
+     not just AI): e.g. `bash examples/heartbeat.sh` (non-AI), a long-running
+     service/script, or `gh workflow run <workflow>` for a workflow. It should
+     stay resident until the block budget ends; one-shot commands are restarted
+     within the block up to `AGENT_RESTARTS` (or wrap them in a loop).
    * `STATE_REPO` = `you/your-state`
    * `STATE_BRANCH` = state branch (default `main`)
    * `STATE_PATH` = state directory in the workspace to sync (default `state`)
@@ -301,7 +319,8 @@ scripts/dayloop_supervisor.py          per-block supervisor (restarts/checkpoint
 scripts/state_sync.sh                  state restore/save with lock, prefix, push
 scripts/init.py                        the /init scaffolder/initializer
 scripts/run_agent_turn.sh              example agent entry point (fails until configured)
-examples/demo_agent.sh                 resident stub used by the demo
+examples/heartbeat.sh                  generic non-AI resident command used by the example
+examples/demo_agent.sh                 agent-shaped stub used by the short demo/tests
 tasks/daily.md                         example task file exposed as TASK_FILE
 tests/                                 unit/integration tests
 docs/ARCHITECTURE.md                   extracted original + new design

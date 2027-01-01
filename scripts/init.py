@@ -105,9 +105,9 @@ def write_setup(out: Path, owner: str | None, name: str | None, state_repo: str,
         "2. In the target repository, set the repository variable `STATE_REPO` to the state repo",
         "   and, if the state repo is a different repository, add the secret `STATE_REPO_TOKEN`",
         "   (fine-grained PAT: Contents read/write on the state repo only).",
-        "3. Set the repository variable `LOOP_COMMAND` to the long-running command for one",
-        "   block, or pass the command at dispatch. For the optional bounded window, also",
-        "   set `AGENT_COMMAND`.",
+        "3. Set the repository variable `LOOP_COMMAND` to the command/workflow for one",
+        "   block (any command/workflow, not just AI), or pass it at dispatch. For the",
+        "   optional bounded window, also set `AGENT_COMMAND`.",
         "4. Run the demo first: Actions → Dayloop demo → Run workflow. It uses a dedicated",
         "   `state-demo` branch and needs no secrets.",
         "5. Then start the perpetual chain with Dayloop loop → Run workflow: a short block",
@@ -129,7 +129,7 @@ def main() -> int:
     parser.add_argument("--owner", default="", help="GitHub owner/user for the target repo")
     parser.add_argument("--name", default="", help="GitHub repository name for the target repo")
     parser.add_argument("--state-repo", default="", help="owner/name of the private state repo")
-    parser.add_argument("--agent-command", default="", help="default agent command recorded in SETUP.md")
+    parser.add_argument("--command", "--agent-command", dest="agent_command", default="", help="default command/workflow for one block (any command/workflow, not just AI; e.g. bash examples/heartbeat.sh or gh workflow run <workflow>) recorded in SETUP.md")
     parser.add_argument("--public", action="store_true", help="create the target repo as public (default private)")
     parser.add_argument("--create-state-repo", action="store_true", help="create the state repo with an initial README if missing")
     parser.add_argument("--push", action="store_true", help="commit and push the target repo (creating it if needed)")

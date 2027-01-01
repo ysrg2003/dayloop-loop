@@ -50,7 +50,7 @@ This is the direct answer to "run all day": the workflow runs one block (default
 (`ON_FAILURE=stop` by default), `MAX_BLOCKS` is reached, or you cancel it.
 
 1. Set the code repo variables:
-   * `LOOP_COMMAND` — the long-running command for one block
+   * `LOOP_COMMAND` — any long-running command/workflow for one block (not just AI)
    * `STATE_REPO` — private state repo
    * `STATE_BRANCH` — default `main`
    * `STATE_PATH` — state directory to sync (default `state`)
@@ -70,7 +70,11 @@ This is the direct answer to "run all day": the workflow runs one block (default
    no secrets; 3×60s by default). It must show three successful loop runs and
    `carried=block=1` in block 2's log.
 
-For a bounded 24h window/plan, use `dayloop-window.yml` (section C below).
+The loop is not AI-specific: a one-shot command/workflow can be the command
+(the supervisor restarts it within the block up to `AGENT_RESTARTS`, or wrap it
+in a loop); for a GitHub workflow use `gh workflow run <workflow>` (or a
+`repository_dispatch`) as the command. For a bounded 24h window/plan, use
+`dayloop-window.yml` (section C below).
 
 ---
 
@@ -103,14 +107,14 @@ optionally creates the private state repo, and optionally commits/pushes.
 # In place (the current repo is the relay): record setup and push
 python3 scripts/init.py --out . \
   --state-repo your-user/your-state \
-  --agent-command "hermes gateway run --accept-hooks --external-supervisor" \
+  --command "bash examples/heartbeat.sh" \
   --push
 
 # Create/adapt a new repo from this one
 python3 scripts/init.py --out ../my-bot \
   --owner your-user --name my-bot \
   --state-repo your-user/my-bot-state \
-  --agent-command ./run-agent.sh \
+  --command ./run-job.sh \
   --public --create-state-repo --push
 
 # See all options
@@ -122,8 +126,8 @@ What it does:
 1. Copies `.github/workflows/`, `scripts/`, `tests/`, `docs/`, `examples/`,
    `tasks/`, `README.md`, etc., excluding local state (`.state/`, `run/`),
    `__pycache__`, and the generated `SETUP.md`.
-2. Writes `SETUP.md` with the target repo, visibility, state repo, default agent
-   command, and a first-run checklist.
+2. Writes `SETUP.md` with the target repo, visibility, state repo, default
+   command/workflow, and a first-run checklist.
 3. With `--create-state-repo`, creates the state repo as private with an initial
    README if it does not exist (uses `gh`; requires auth and permission).
 4. With `--push`, initializes a git repo if needed, creates the GitHub repo if
@@ -149,8 +153,8 @@ After init, do the variable/secret setup in section 4, then run the demo
 
 ## 3. Adoption mode A — standalone relay in another repository
 
-Use this when your agent is already runnable as a command and you want the
-24h/bounded-block orchestration without Hermes-specific setup.
+Use this when your command/workflow is already runnable and you want the
+unlimited/bounded-block orchestration without Hermes-specific setup.
 
 ### 3.1 Add the relay
 
@@ -160,7 +164,7 @@ Pick one:
   `.github/workflows/dayloop-window.yml` (bounded window),
   `dayloop-demo.yml`, `tests.yml`, `scripts/`, `tests/`, `examples/`, `tasks/`,
   and the docs into your repo, or
-* run `scripts/init.py --out . --state-repo <owner>/<state> --agent-command "<command>" --push`.
+* run  `scripts/init.py --out . --state-repo <owner>/<state> --command "<command-or-workflow>" --push`.
 
 Use `loop.yml` for the unlimited self-chain described in section 0; use
 `dayloop-window.yml` for a fixed 24h/bounded window with the plan. Keep

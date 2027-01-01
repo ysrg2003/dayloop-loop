@@ -3,7 +3,7 @@ name: Dayloop demo (chained blocks)
 # End-to-end smoke test for the relay.  This workflow starts the chain; the
 # blocks themselves run as Dayloop relay runs and dispatch each other.
 #
-# The demo uses a stateless agent stub and a dedicated state branch in this
+# The demo uses a generic non-AI heartbeat command and a dedicated state branch in this
 # repository (state-demo), so no secrets or private state repo are required.
 # It is intentionally short: 3 blocks by default, 60 seconds each.
 #
