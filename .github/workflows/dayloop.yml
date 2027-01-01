@@ -202,9 +202,9 @@ jobs:
           PY
           )"
           # Persist the merged values for later steps (GITHUB_ENV is literal).
-          while IFS= read -r key; do
+          for key in AGENT_COMMAND TASK_FILE AGENT_MODE BLOCK_SECONDS MAX_BLOCKS CHECKPOINT_SECONDS AGENT_RESTARTS ON_FAILURE DEMO DEMO_FAIL_BLOCK STATE_PREFIX STATE_ITEMS STATE_REPO STATE_BRANCH; do
             printf '%s=%s\n' "$key" "${!key}"
-          done <<< "AGENT_COMMAND TASK_FILE AGENT_MODE BLOCK_SECONDS MAX_BLOCKS CHECKPOINT_SECONDS AGENT_RESTARTS ON_FAILURE DEMO DEMO_FAIL_BLOCK STATE_PREFIX STATE_ITEMS STATE_REPO STATE_BRANCH" >> "$GITHUB_ENV"
+          done >> "$GITHUB_ENV"
 
           DEMO_MODE="$(normalize "$DEMO")"
           CHAIN="$(normalize "$CHAIN")"
