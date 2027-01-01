@@ -1,0 +1,86 @@
+name: Dayloop demo (chained blocks)
+
+# End-to-end smoke test for the relay.  This workflow starts the chain; the
+# blocks themselves run as Dayloop relay runs and dispatch each other.
+#
+# The demo uses a stateless agent stub and a dedicated state branch in this
+# repository (state-demo), so no secrets or private state repo are required.
+# It is intentionally short: 3 blocks by default, 45 seconds each.
+
+on:
+  workflow_dispatch:
+    inputs:
+      blocks:
+        description: "Number of blocks in the demo"
+        type: string
+        default: "3"
+      block_seconds:
+        description: "Seconds per block"
+        type: string
+        default: "45"
+      fail_block:
+        description: "Fail this block index (0 = never); useful to test stop-on-failure"
+        type: string
+        default: "0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dayloop-demo
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Prepare demo state branch
+        run: |
+          set -euo pipefail
+          BRANCH="state-demo"
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            echo "state branch $BRANCH already exists"
+          else
+            git checkout --orphan "$BRANCH"
+            git rm -rf .
+            git commit --allow-empty -m "chore: initialize demo state"
+            git push -u origin "$BRANCH"
+            git checkout main
+            echo "created state branch $BRANCH"
+          fi
+
+      - name: Dispatch first block
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BLOCKS: ${{ inputs.blocks }}
+          BLOCK_SECONDS: ${{ inputs.block_seconds }}
+          FAIL_BLOCK: ${{ inputs.fail_block }}
+        run: |
+          set -euo pipefail
+          START=$(date +%s)
+          END=$((START + BLOCKS * BLOCK_SECONDS))
+          END_AT=$(date -u -d "@$END" +%Y-%m-%dT%H:%M:%SZ)
+          echo "Dispatching 3 blocks window: $START -> $END"
+          gh api "repos/${{ github.repository }}/dispatches" --method POST \
+            -f event_type=dayloop \
+            -f client_payload[demo]=true \
+            -f client_payload[agent_command]=examples/demo_agent.sh \
+            -f client_payload[task_file]=tasks/daily.md \
+            -f client_payload[agent_mode]=resident \
+            -f client_payload[block_seconds]=$BLOCK_SECONDS \
+            -f client_payload[max_blocks]=$BLOCKS \
+            -f client_payload[end_at]=$END_AT \
+            -f client_payload[run_start_epoch]=$START \
+            -f client_payload[chain]=true \
+            -f client_payload[checkpoint_seconds]=15 \
+            -f client_payload[agent_restarts]=0 \
+            -f client_payload[on_failure]=stop \
+            -f client_payload[demo_fail_block]=$FAIL_BLOCK \
+            -f client_payload[state_repo]=${{ github.repository }} \
+            -f client_payload[state_branch]=state-demo

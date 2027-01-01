@@ -1,0 +1,243 @@
+# Dayloop — a bounded 24h relay for GitHub Actions
+
+Dayloop runs a long-lived agent across a full day (or any window) as a chain of
+short blocks on disposable GitHub-hosted runners. Each block is time-boxed
+(at most 5.5h), checkpoints its state to a git-backed state repo, and dispatches
+the next block with `repository_dispatch`. The window, block count, failure
+policy and stop conditions are explicit — there is no unbounded "chain forever"
+relay.
+
+> **Origin.** This extracts the durable-block idea from
+> [ysrg2003/hermes](https://github.com/ysrg2003/hermes). That repository runs a
+> Hermes Telegram gateway as a 5.5h block on an Actions runner, restores its
+> private state repo, saves state every 5 minutes, and can dispatch another
+> block. It does **not** schedule the gateway: the workflow starts on manual
+> dispatch or a chained dispatch, and the daily cron jobs only refresh the
+> free-model catalog and a monthly keepalive. Its chain condition has no end
+> time and no max block count, so with chaining enabled it can continue until
+> a failure. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) Part 1 for the
+> full extraction.
+
+## Why a relay instead of one 24h job
+
+* A GitHub job is a disposable VM and is capped (the original uses 6h; this
+  relay caps blocks at 5.5h) — a single 24h process does not fit.
+* Scheduled workflows can be delayed (often 10–30+ minutes at the top of the
+  hour) and can be disabled after 60 days without repository activity; cron is
+  not a reliable supervisor for a gateway.
+* State (sessions, memory, auth, vault, logs, optionally a browser profile) must
+  survive between VMs, so it lives in a private git-backed state repo.
+* A chain needs an end condition. This system has a plan (`start`, `end`,
+  `block_seconds`, `max_blocks`), and it stops when the plan is exhausted, when
+  the block is behind schedule, or when a failure policy says stop.
+
+## What it is / is not
+
+| Is | Is not |
+| --- | --- |
+| A reusable orchestration pattern for long windows on Actions | A daemon or always-on server |
+| A supervisor: restarts, checkpoints, graceful stop, final save | A model provider or an agent implementation |
+| A chain of blocks with a plan and failure policy | A replacement for a persistent VM/systemd if you need instant 24/7 responses |
+| A demo stub and tests that prove the plumbing | A guarantee that GitHub Actions will run on time |
+
+For guaranteed instant, always-on messaging, use a small always-on VM/container
+running Hermes under systemd (or Hermes Cloud) and keep this repo as the deploy
+source. GitHub Actions is an on-demand execution environment.
+
+## Quick start
+
+### A. Demo with no secrets (about 5 minutes)
+
+1. Push this repo (or use your fork) and enable Actions.
+2. Open **Actions → Dayloop demo (chained blocks) → Run workflow**.
+   Defaults: 3 blocks × 45s. The demo creates a `state-demo` branch in this
+   repo and dispatches a `dayloop` run; that run dispatches the next, and so on.
+3. Watch the **Dayloop relay** runs in the chain. The last block's summary shows
+   `status=budget`, the checkpoint/final save, and the block result. The
+   `state-demo` branch contains `run/block-*.json` and logs; block 2's log should
+   contain `carried=block=1`, proving the next block saw the previous block's
+   state.
+4. To test stop-on-failure, run again with `fail_block=1`: block 1 should fail,
+   the relay should stop (no block 2), and the job should be red.
+
+The demo uses the same repo's `state-demo` branch and `GITHUB_TOKEN`; it contains
+only demo logs. Do not use that branch for real data.
+
+### B. Real relay
+
+1. Create a **private** state repo (e.g. `you/your-state`) with at least one
+   commit. It must not be the default branch of your public code repo if the
+   state is sensitive; use a separate repo or a dedicated branch.
+2. In the code repo, set:
+   * variable `STATE_REPO` = `you/your-state`
+   * variable `AGENT_COMMAND` = the command that runs one agent (see below)
+   * secret `STATE_REPO_TOKEN` = a fine-grained PAT with **Contents: read and
+     write only on the state repo** (and Metadata: read). If the state repo is
+     the same repo, `GITHUB_TOKEN` works for a test, but production should use
+     a scoped token.
+3. Do a short dry run: **Actions → Dayloop relay → Run workflow** with
+   `block_seconds=120`, `max_blocks=2`, `duration_seconds=300`,
+   `on_failure=stop`. Check the plan, the block result, and the state repo.
+4. Then run the real window: `block_seconds=19800` (5.5h),
+   `max_blocks=5`, `duration_seconds=86400` (24h), or pass `end_at`.
+5. The relay is started by a manual dispatch or by an external dispatcher. It
+   does not self-start from cron; see
+   [docs/USAGE.md](docs/USAGE.md#starting-a-window) for the options and the
+   caveats. The first block must be dispatched (or the chain started) at least
+   once.
+
+`AGENT_COMMAND` receives these environment variables: `TASK_FILE`,
+`BLOCK_INDEX`, `BLOCK_START_EPOCH`, `BLOCK_END_EPOCH`, `BLOCK_SECONDS`,
+`RUN_ID`, `RUN_DIR`, `WORKSPACE`, `STATE_DIR`, `AGENT_MODE`. For Hermes, a
+typical command is:
+
+```bash
+hermes gateway run --accept-hooks --external-supervisor
+```
+
+The relay does not install Hermes, configure a model, or prepare tools; those
+are part of your agent/environment setup. See
+[docs/USAGE.md](docs/USAGE.md#adoption-mode-b--inside-the-existing-hermes-repo)
+for adopting this inside `ysrg2003/hermes`.
+
+## The default 24h plan
+
+With `block_seconds=19800` (5.5h), `duration_seconds=86400`, `max_blocks=5`:
+
+| Block | Start offset | Duration | End offset |
+| --- | ---: | ---: | ---: |
+| 0 | 0 | 5.5h | 5.5h |
+| 1 | 5.5h | 5.5h | 11h |
+| 2 | 11h | 5.5h | 16.5h |
+| 3 | 16.5h | 5.5h | 22h |
+| 4 | 22h | 2h | 24h |
+
+The plan is deterministic: `scripts/plan.py` refuses a configuration whose
+`max_blocks` cannot cover the window (exit 3, "uncovered") instead of silently
+dropping the last hours. The last block is shortened, and a tiny tail is
+absorbed into the previous block rather than creating a 30-second block.
+
+Timing budget: the job timeout is 360 minutes; the block cap is 19800s (330m),
+leaving 30m for checkout/setup, the final state save, the summary and the chain
+dispatch. Keep setup well under that margin, or the block will start late (the
+supervisor runs to the block's wall-clock end, not a full extra duration).
+
+## How it works (short)
+
+1. **Resolve** the run identity and the deterministic block plan. The first
+   block uses the supplied/dispatch time as the run start; chained blocks carry
+   the same run start and end.
+2. **Restore** the state snapshot from the state repo into the workspace.
+3. **Run the block**: the supervisor starts `AGENT_COMMAND` (resident mode runs
+   until the slot ends; task mode stops when the agent exits 0), restarts a
+   crashed agent with backoff up to `AGENT_RESTARTS`, checkpoints every
+   `CHECKPOINT_SECONDS` (default 300), writes a heartbeat, and on the block
+   deadline stops the agent gracefully (SIGTERM, then kill after 30s) and does
+   a final state save.
+4. **Report**: a machine-readable `run/block-<i>.json` and a job summary with
+   status, agent exit, restarts, checkpoints, final-save result and
+   `should_chain`.
+5. **Chain or stop**: on success (and when the plan has a next block), dispatch
+   the next block with the same run start/end and `block_index+1`. On failure
+   with `on_failure=stop`, the job fails and no next block is dispatched.
+   `on_failure=continue` chains but marks the current run failed/warning and
+   records the failure in the block result.
+
+Exit codes from the supervisor: `0` block completed (budget, clean task exit,
+or a missed slot that should chain), `3` agent failed after restarts,
+`4` state checkpoint/final save failed, `5` invalid configuration/internal
+error. A block that is far behind schedule stops instead of catching up with a
+burst of fast blocks.
+
+## Using it in another repository
+
+Short version: copy the relay (or run `scripts/init.py`), set `STATE_REPO` and
+`AGENT_COMMAND`, add the state token if needed, run a short dry run, then the
+24h window. Full instructions, including adoption inside the existing Hermes
+repo and a non-Hermes repo, are in
+[docs/USAGE.md](docs/USAGE.md).
+
+For a non-Hermes repo, `AGENT_COMMAND` can be any command (a script, a CLI, a
+queue worker). Use `agent_mode=task` if the command is a one-shot task and should
+exit when done; use `resident` for a long-lived worker/gateway. State items are
+whatever the agent needs; `run` is always included, and `state_prefix` can map
+a directory such as `.hermes`.
+
+## Configuration
+
+Main `workflow_dispatch` inputs (chained blocks carry them automatically):
+`demo`, `agent_command`, `task_file`, `agent_mode`, `block_seconds`,
+`duration_seconds`, `end_at`, `max_blocks`, `block_index`, `run_start_epoch`,
+`chain`, `checkpoint_seconds`, `agent_restarts`, `on_failure`,
+`demo_fail_block`, `state_repo`, `state_branch`, `state_prefix`, `state_items`.
+
+Repository variables: `STATE_REPO`, `AGENT_COMMAND` (defaults used when the
+input/payload is empty).
+Secrets: `STATE_REPO_TOKEN` (only needed when the state repo is different and
+`GITHUB_TOKEN` is not sufficient). The demo needs no secrets.
+
+The workflow does not put secrets in this repo's files. The state repo must be
+private if it contains sessions, logs, `.env`, a vault, or a browser profile.
+Note: if the **code** repo is public, GitHub Actions logs are visible to anyone
+with read access; do not print sensitive agent output there, or make the code
+repo private.
+
+## Tests and verification
+
+* `python3 -m unittest discover -s tests -v` — 12 tests: plan math (24h/5.5h/5,
+  uncovered windows, tail absorption, invalid input), state save/restore with
+  and without a prefix, supervisor budget/checkpoint/restore across two blocks,
+  agent failure stop, and task-mode early completion.
+* `.github/workflows/tests.yml` runs the syntax checks and unit tests on
+  push/PR.
+* The demo workflow is the integration test: three chained blocks, state
+  restore between blocks, and a `fail_block` mode for stop-on-failure.
+
+<!-- DEMO-EVIDENCE: filled after the first real GitHub Actions run -->
+
+## Limitations / honest caveats
+
+* GitHub Actions minutes and quotas apply; public repos get free minutes, private
+  repos consume plan quotas. Each block is a full job (checkout, install, restore,
+  run, save, dispatch).
+* The relay is not a real-time service: between blocks there is dispatch/setup
+  overhead, and the runner is a new VM. A resident agent is responsive only while
+  its block's runner is alive.
+* GitHub cron can be delayed and scheduled workflows can be disabled after 60
+  days of inactivity. If you add a cron "starter", treat it as a best-effort
+  trigger, not a guarantee. The relay itself is a manual/dispatched chain.
+* State sync is git-based: large items (a browser profile, big session logs)
+  make checkpoints slow and the state repo large. Keep periodic items small; add
+  large items only when needed.
+* The agent command is trusted code and inherits the job environment (including
+  `STATE_REPO_TOKEN`) by design. Do not feed it untrusted content that can
+  exfiltrate credentials, and scope the state token tightly.
+* A failed final save is treated as a block failure (exit 4) so the relay does
+  not continue on stale state. A failed checkpoint twice also stops the block.
+* This is a pattern, not a hosted service; you are responsible for the state
+  repo's privacy, the token's scope, and the agent's own safety policies.
+
+## Repository layout
+
+```
+.github/workflows/dayloop.yml          the relay (manual dispatch + repository_dispatch)
+.github/workflows/dayloop-demo.yml     starts a short chained demo (no secrets)
+.github/workflows/tests.yml            unit tests / syntax checks
+scripts/plan.py                        deterministic block plan + validation
+scripts/dayloop_supervisor.py          per-block supervisor (restarts/checkpoints/result)
+scripts/state_sync.sh                  state restore/save with lock, prefix, push
+scripts/init.py                        the /init scaffolder/initializer
+scripts/run_agent_turn.sh              example agent entry point (fails until configured)
+examples/demo_agent.sh                 resident stub used by the demo
+tasks/daily.md                         example task file exposed as TASK_FILE
+tests/                                 unit/integration tests
+docs/ARCHITECTURE.md                   extracted original + new design
+docs/USAGE.md                          adoption in another repo / /init
+docs/TROUBLESHOOTING.md                common failures
+```
+
+## Docs
+
+* [Architecture and the extracted original](docs/ARCHITECTURE.md)
+* [Usage in another repository](docs/USAGE.md)
+* [Troubleshooting](docs/TROUBLESHOOTING.md)
