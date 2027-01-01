@@ -15,7 +15,9 @@ This guide covers:
 * **Adoption mode B** — inside the existing `ysrg2003/hermes` repository (or any
   Hermes deployment), including the state-layout mapping.
 * **Adoption mode C** — a non-Hermes command/script (queue worker, poller, job).
-* Configuration reference, starting/stopping/recovery, and security notes.
+* **For AI agents** — adoption guide and a copy-paste prompt
+  (`docs/AGENT-ADOPTION.md`, `prompts/adoption-prompt.md`).
+* **Configuration reference, starting/stopping/recovery, and security notes.
 
 The relay itself is only the block/state/chain machinery (plus an optional
 plan for the bounded window). Your agent command does the actual work.

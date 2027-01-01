@@ -62,6 +62,19 @@ the example) can be:
 The unlimited example defaults to the non-AI heartbeat. Hermes/AI is only one
 use case. `/init --command` accepts any command/workflow.
 
+## For AI agents (adopting this in a project)
+
+If you are an AI agent asked to use this system in a project, read
+[docs/AGENT-ADOPTION.md](docs/AGENT-ADOPTION.md) and the copy-paste prompt in
+[prompts/adoption-prompt.md](prompts/adoption-prompt.md). The prompt tells the
+agent to inspect the project, choose unlimited loop vs bounded 24h window,
+resident vs task, install with `init.py --command`, configure variables/secret,
+test with the demo/short unlimited run, verify real GitHub runs/state, and stop
+only for a genuine credential/2FA/permission blocker. Do not claim success
+without checking the runs and block results. Routine setup can be done
+autonomously; a missing credential/permission is the one thing to stop and ask
+for.
+
 ## Quick start (short path)
 
 1. **No-secrets plumbing test:** Actions → **Dayloop demo** → Run workflow.
@@ -326,8 +339,10 @@ examples/heartbeat.sh                  generic non-AI resident command used by t
 examples/demo_agent.sh                 agent-shaped stub used by the short demo/tests
 tasks/daily.md                         example task file exposed as TASK_FILE
 tests/                                 unit/integration tests
+docs/AGENT-ADOPTION.md                 adoption guide/copy-paste prompt for AI agents
 docs/ARCHITECTURE.md                   extracted original + new design
 docs/USAGE.md                          adoption in another repo / /init
+prompts/adoption-prompt.md             standalone prompt to give an AI agent
 docs/TROUBLESHOOTING.md                common failures
 ```
 
