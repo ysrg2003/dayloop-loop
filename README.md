@@ -51,8 +51,10 @@ the example) can be:
 
 * a long-running shell script/service (the repo's `examples/heartbeat.sh` is a
   non-AI example);
-* a one-shot command — the supervisor restarts it within the block up to
-  `AGENT_RESTARTS`, or wrap it in a loop;
+* a one-shot command/workflow — set `AGENT_MODE=task` so the block ends when
+  it exits and the loop continues with the next block; in the default resident
+  mode it would be restarted within the block up to `AGENT_RESTARTS`, or wrap
+  it in a loop;
 * a GitHub workflow: use `gh workflow run <workflow>` (or
   `gh api repos/<owner>/<repo>/dispatches -f event_type=...`) as the command;
   each block triggers it and the loop continues.
@@ -121,8 +123,9 @@ once.
    * `LOOP_COMMAND` = the command/workflow for one block (any command/workflow,
      not just AI): e.g. `bash examples/heartbeat.sh` (non-AI), a long-running
      service/script, or `gh workflow run <workflow>` for a workflow. It should
-     stay resident until the block budget ends; one-shot commands are restarted
-     within the block up to `AGENT_RESTARTS` (or wrap them in a loop).
+     stay resident until the block budget ends; for a one-shot command/workflow
+     set `AGENT_MODE=task` so the block ends when it exits (resident mode
+     restarts it within the block up to `AGENT_RESTARTS`, or wrap it in a loop).
    * `STATE_REPO` = `you/your-state`
    * `STATE_BRANCH` = state branch (default `main`)
    * `STATE_PATH` = state directory in the workspace to sync (default `state`)

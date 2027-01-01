@@ -70,10 +70,11 @@ This is the direct answer to "run all day": the workflow runs one block (default
    no secrets; 3×60s by default). It must show three successful loop runs and
    `carried=block=1` in block 2's log.
 
-The loop is not AI-specific: a one-shot command/workflow can be the command
-(the supervisor restarts it within the block up to `AGENT_RESTARTS`, or wrap it
-in a loop); for a GitHub workflow use `gh workflow run <workflow>` (or a
-`repository_dispatch`) as the command. For a bounded 24h window/plan, use
+The loop is not AI-specific: a one-shot command/workflow can be the command;
+set `AGENT_MODE=task` so the block ends when it exits and the loop continues
+with the next block (in the default resident mode it is restarted within the
+block up to `AGENT_RESTARTS`, or wrap it in a loop). For a GitHub workflow use
+`gh workflow run <workflow>` (or a `repository_dispatch`) as the command. For a bounded 24h window/plan, use
 `dayloop-window.yml` (section C below).
 
 ---
