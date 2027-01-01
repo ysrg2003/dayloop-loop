@@ -53,8 +53,11 @@ source. GitHub Actions is an on-demand execution environment.
    workflow. Defaults: 5.5h blocks and `MAX_BLOCKS=0` (unlimited) — it keeps
    chaining until a block fails (`ON_FAILURE=stop`), you cancel, or you set a
    max. For a quick check use `block_seconds=60`, `max_blocks=3` (verified:
-   three successful loop runs, final saves ok, block 2 carries block 1). The
-   bounded 24h window is the optional `dayloop-window.yml`/section C.
+   three successful loop runs, final saves ok, block 2 carries block 1). With
+   the default `max_blocks=0`, a live test ran blocks 0-2 successfully and
+   dispatched block 3 (then canceled to stop the test), confirming there is no
+   24h/day cap. The bounded 24h window is the optional
+   `dayloop-window.yml`/section C.
 3. **Real perpetual run:** set the repo variables (`LOOP_COMMAND`, `STATE_REPO`,
    `STATE_BRANCH`, `STATE_PATH`, `BLOCK_SECONDS=19800`, `MAX_BLOCKS=0`,
    `ON_FAILURE=stop`), add `STATE_REPO_TOKEN` only if the state repo is

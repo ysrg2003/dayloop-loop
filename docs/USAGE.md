@@ -28,8 +28,10 @@ plan for the bounded window). Your agent command does the actual work.
 2. **Unlimited example:** Actions → **Dayloop unlimited example** → Run
    workflow. Defaults 5.5h blocks and `MAX_BLOCKS=0` (unlimited): it keeps
    chaining until a block fails (`ON_FAILURE=stop`), you cancel, or you set a
-   max. For a quick check use `block_seconds=60`, `max_blocks=3` (verified).
-   The bounded 24h window is `dayloop-window.yml`/section C.
+   max. For a quick check use `block_seconds=60`, `max_blocks=3` (verified). A
+   live test with the default `max_blocks=0` ran blocks 0-2 and dispatched
+   block 3 (canceled to stop the test), so there is no day/24h cap. The bounded
+   24h window is `dayloop-window.yml`/section C.
 3. **Real perpetual:** set `LOOP_COMMAND`, `STATE_REPO`, `STATE_BRANCH`,
    `STATE_PATH`, `BLOCK_SECONDS=19800`, `MAX_BLOCKS=0`, `ON_FAILURE=stop` (and
    `STATE_REPO_TOKEN` if the state repo is separate), then
