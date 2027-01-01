@@ -12,8 +12,9 @@ name: Dayloop full-day example (24h)
 # (the same chain, just short; it proves the handoff/state carry).
 #
 # The demo uses the built-in stub agent and this repo's state-demo branch, so
-# no secrets are needed. For a real run, use Dayloop loop / Dayloop window with
-# your LOOP_COMMAND/AGENT_COMMAND and a private state repo.
+# no secrets are needed. Each example run gets its own state-demo-<run_id>
+# branch. For a real run, use Dayloop loop / Dayloop window with your
+# LOOP_COMMAND/AGENT_COMMAND and a private state repo.
 
 on:
   workflow_dispatch:
@@ -46,6 +47,9 @@ jobs:
   dispatch:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      # Fresh state branch per example run so logs/blocks never mix.
+      STATE_BRANCH: state-demo-${{ github.run_id }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -55,7 +59,7 @@ jobs:
       - name: Prepare demo state branch
         run: |
           set -euo pipefail
-          BRANCH="state-demo"
+          BRANCH="$STATE_BRANCH"
           if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
             echo "state branch $BRANCH already exists"
           else
@@ -94,7 +98,7 @@ jobs:
             -f client_payload[chain]=true \
             -f client_payload[demo]=true \
             -f client_payload[state_repo]=${{ github.repository }} \
-            -f client_payload[state_branch]=state-demo \
+            -f client_payload[state_branch]=$STATE_BRANCH \
             -f client_payload[demo_fail_block]=$FAIL_INDEX
           sleep 5
           URL=$(gh run list --workflow=dayloop-window.yml --limit 1 --json url -q '.[0].url')
