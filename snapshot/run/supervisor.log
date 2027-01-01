@@ -20,3 +20,5 @@
 [dayloop] 2027-01-01T07:02:00Z agent exited code=126 before the slot ended (restart 2/2)
 [dayloop] 2027-01-01T07:02:02Z starting agent: examples/demo_agent.sh
 [dayloop] 2027-01-01T07:02:02Z agent exited code=126 before the slot ended (restart 3/2)
+[dayloop] 2027-01-01T07:09:22Z start block=0 run=1798787361-state-demo mode=resident slot=1798787361..1798787421 hard_stop=1798787415 restarts=2 checkpoint=300s
+[dayloop] 2027-01-01T07:09:22Z starting agent: bash examples/demo_agent.sh
