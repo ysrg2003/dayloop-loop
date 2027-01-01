@@ -25,10 +25,11 @@ plan for the bounded window). Your agent command does the actual work.
 1. **No-secrets plumbing test:** Actions → **Dayloop demo** → Run workflow
    (default 3×60s). Expect three successful `Dayloop loop` runs and
    `carried=block=1` in block 2.
-2. **Full-day example:** Actions → **Dayloop full-day example (24h)** → Run
-   workflow. Defaults 5×5.5h inside 24h (last block 2h), chained automatically.
-   For a quick check use `blocks=2`, `block_seconds=60`, `duration_seconds=180`
-   (verified). Each run uses a fresh `state-demo-<run_id>` branch.
+2. **Unlimited example:** Actions → **Dayloop unlimited example** → Run
+   workflow. Defaults 5.5h blocks and `MAX_BLOCKS=0` (unlimited): it keeps
+   chaining until a block fails (`ON_FAILURE=stop`), you cancel, or you set a
+   max. For a quick check use `block_seconds=60`, `max_blocks=3` (verified).
+   The bounded 24h window is `dayloop-window.yml`/section C.
 3. **Real perpetual:** set `LOOP_COMMAND`, `STATE_REPO`, `STATE_BRANCH`,
    `STATE_PATH`, `BLOCK_SECONDS=19800`, `MAX_BLOCKS=0`, `ON_FAILURE=stop` (and
    `STATE_REPO_TOKEN` if the state repo is separate), then

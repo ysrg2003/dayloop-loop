@@ -1,0 +1,86 @@
+name: Dayloop unlimited example (keeps chaining)
+
+# Example of an UNLIMITED run -- not a 24h cap. It starts Dayloop loop with
+# 5.5h blocks and MAX_BLOCKS=0, so it keeps dispatching the next block until:
+#   * a block fails and ON_FAILURE=stop (default),
+#   * you cancel the chain,
+#   * or you set an explicit max_blocks.
+#
+# Defaults: block_seconds=19800 (5.5h), max_blocks=0 (unlimited).
+# Quick check (short): block_seconds=60, max_blocks=3.
+#
+# Demo only: built-in stub agent + this repo's state-demo branch, no secrets.
+# For a real unlimited run, use Dayloop loop with LOOP_COMMAND and a private
+# state repo (or copy this workflow and change the demo flag/config).
+
+on:
+  workflow_dispatch:
+    inputs:
+      block_seconds:
+        description: "Seconds per block (default 19800 = 5.5h)"
+        type: string
+        default: "19800"
+      max_blocks:
+        description: "Max blocks before stopping (0 = unlimited/default)"
+        type: string
+        default: "0"
+      fail_block:
+        description: "Demo only: fail this block number (1-based, 0 = never)"
+        type: string
+        default: "0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dayloop-unlimited-example
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Prepare demo state branch
+        run: |
+          set -euo pipefail
+          BRANCH="state-demo"
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            echo "state branch $BRANCH already exists"
+          else
+            git checkout --orphan "$BRANCH"
+            git rm -rf .
+            git config user.name "hermes-demo"
+            git config user.email "hermes-demo@users.noreply.github.com"
+            git commit --allow-empty -m "chore: initialize demo state"
+            git push -u origin "$BRANCH"
+            git checkout main
+            echo "created state branch $BRANCH"
+          fi
+
+      - name: Dispatch first block of the unlimited chain
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BLOCK_SECONDS: ${{ inputs.block_seconds }}
+          MAX_BLOCKS: ${{ inputs.max_blocks }}
+          FAIL_BLOCK: ${{ inputs.fail_block }}
+        run: |
+          set -euo pipefail
+          echo "Dispatching UNLIMITED loop: ${BLOCK_SECONDS}s/block, max_blocks=${MAX_BLOCKS} (0 = unlimited), fail_block=${FAIL_BLOCK} (1-based, 0=never)"
+          gh api "repos/${{ github.repository }}/dispatches" --method POST \
+            -f event_type=loop \
+            -f client_payload[block_index]=0 \
+            -f client_payload[block_seconds]=$BLOCK_SECONDS \
+            -f client_payload[max_blocks]=$MAX_BLOCKS \
+            -f client_payload[chain]=true \
+            -f client_payload[demo]=true \
+            -f client_payload[fail_block]=$FAIL_BLOCK
+          sleep 5
+          URL=$(gh run list --workflow=loop.yml --limit 1 --json url -q '.[0].url')
+          echo "First loop run: $URL"
+          echo "This chain is unlimited by default: it continues until a block fails (ON_FAILURE=stop), you cancel it, or you set MAX_BLOCKS."
