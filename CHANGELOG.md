@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Make the default model explicit: unlimited (`MAX_BLOCKS=0`) with the bounded
+  24h window optional; update the README/ARCHITECTURE framing, `/init`
+  examples/print, and the generated SETUP.md.
+- Update the repository description and docs cross-links.
+
 ## 1.0.0 — bounded 24h relay
 
 * Add a deterministic block plan (`scripts/plan.py`) with a 5.5h block cap,

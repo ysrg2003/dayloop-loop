@@ -1,11 +1,13 @@
-# Dayloop — a bounded 24h relay for GitHub Actions
+# Dayloop — an unlimited self-chaining relay for GitHub Actions
 
-Dayloop runs a long-lived agent across a full day (or any window) as a chain of
-short blocks on disposable GitHub-hosted runners. Each block is time-boxed
+Dayloop runs a long-lived agent/workflow across a day (or any window) as a chain
+of short blocks on disposable GitHub-hosted runners. Each block is time-boxed
 (at most 5.5h), checkpoints its state to a git-backed state repo, and dispatches
-the next block with `repository_dispatch`. The window, block count, failure
-policy and stop conditions are explicit — there is no unbounded "chain forever"
-relay.
+the next block with `repository_dispatch`. By default it is **unlimited**
+(`MAX_BLOCKS=0`): it keeps chaining until a block fails (`ON_FAILURE=stop`), you
+cancel it, or you set an explicit max. A bounded 24h/window plan is available
+with `dayloop-window.yml` when you need a fixed end. The 5.5h block cap is a
+GitHub job cap, not a 24h cap.
 
 > **Origin.** This extracts the durable-block idea from
 > [ysrg2003/hermes](https://github.com/ysrg2003/hermes). That repository runs a
@@ -18,7 +20,7 @@ relay.
 > a failure. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) Part 1 for the
 > full extraction.
 
-## Why a relay instead of one 24h job
+## Why a relay instead of one long job
 
 * A GitHub job is a disposable VM and is capped (the original uses 6h; this
   relay caps blocks at 5.5h) — a single 24h process does not fit.
@@ -27,9 +29,12 @@ relay.
   not a reliable supervisor for a gateway.
 * State (sessions, memory, auth, vault, logs, optionally a browser profile) must
   survive between VMs, so it lives in a private git-backed state repo.
-* A chain needs an end condition. This system has a plan (`start`, `end`,
-  `block_seconds`, `max_blocks`), and it stops when the plan is exhausted, when
-  the block is behind schedule, or when a failure policy says stop.
+* A chain needs a stop condition. By default the loop is open-ended
+  (`MAX_BLOCKS=0`) and stops when a block fails (`ON_FAILURE=stop`), you cancel,
+  or you set an explicit max. The optional bounded window uses a finite plan
+  (`start`, `end`, `block_seconds`, `max_blocks`) and stops when the plan is
+  exhausted, when the block is behind schedule, or when a failure policy says
+  stop.
 
 ## What it is / is not
 
@@ -37,7 +42,7 @@ relay.
 | --- | --- |
 | A reusable orchestration pattern for long windows on Actions | A daemon or always-on server |
 | A supervisor: restarts, checkpoints, graceful stop, final save | A model provider or an agent implementation |
-| A chain of blocks with a plan and failure policy | A replacement for a persistent VM/systemd if you need instant 24/7 responses |
+| A chain of blocks, unlimited by default (`MAX_BLOCKS=0`), with a failure policy and an optional finite plan | A replacement for a persistent VM/systemd if you need instant 24/7 responses |
 | A demo stub and tests that prove the plumbing | A guarantee that GitHub Actions will run on time |
 
 For guaranteed instant, always-on messaging, use a small always-on VM/container
@@ -198,7 +203,7 @@ are part of your agent/environment setup. See
 [docs/USAGE.md](docs/USAGE.md#adoption-mode-b--inside-the-existing-hermes-repo)
 for adopting this inside `ysrg2003/hermes`.
 
-## Optional bounded window: the default 24h plan
+## Optional bounded window: the 24h plan
 
 This section describes `dayloop-window.yml`; the perpetual loop in B does not
 use a fixed window. With `block_seconds=19800` (5.5h),
@@ -252,10 +257,10 @@ burst of fast blocks.
 ## Using it in another repository
 
 Short version: copy the relay (or run `scripts/init.py`), set `STATE_REPO` and
-`AGENT_COMMAND`, add the state token if needed, run a short dry run, then the
-24h window. Full instructions, including adoption inside the existing Hermes
-repo and a non-Hermes repo, are in
-[docs/USAGE.md](docs/USAGE.md).
+`LOOP_COMMAND` (or `AGENT_COMMAND` for the bounded window), add the state token
+if needed, run a short dry run, then an unlimited/short run (or the optional
+24h window). Full instructions, including adoption inside the existing Hermes
+repo and a non-Hermes repo, are in [docs/USAGE.md](docs/USAGE.md).
 
 For a non-Hermes repo, `AGENT_COMMAND` can be any command (a script, a CLI, a
 queue worker). Use `agent_mode=task` if the command is a one-shot task and should
@@ -271,8 +276,9 @@ Main `workflow_dispatch` inputs (chained blocks carry them automatically):
 `chain`, `checkpoint_seconds`, `agent_restarts`, `on_failure`,
 `demo_fail_block`, `state_repo`, `state_branch`, `state_prefix`, `state_items`.
 
-Repository variables: `STATE_REPO`, `AGENT_COMMAND` (defaults used when the
-input/payload is empty).
+Repository variables: `STATE_REPO`, plus `LOOP_COMMAND` for the perpetual loop
+or `AGENT_COMMAND` for the bounded window (defaults used when the input/payload
+is empty). `MAX_BLOCKS=0` is the default for an unlimited chain.
 Secrets: `STATE_REPO_TOKEN` (only needed when the state repo is different and
 `GITHUB_TOKEN` is not sufficient). The demo needs no secrets.
 
@@ -299,6 +305,11 @@ three `Dayloop loop` runs succeeded in sequence (`53099365719`,
 `final_save_ok=true`, with `should_chain=true` for blocks 0 and 1 and `false`
 for block 2. The state branch contained block 2's log with
 `carried=block=1`. The unit suite passes 12 tests.
+
+**Unlimited default (no 24h/day cap):** with `MAX_BLOCKS=0`, a live test ran
+blocks 0-2 successfully and dispatched block 3 (then canceled to stop the
+test), confirming the chain has no 24h/day limit. The demo and the unlimited
+example use the same supervisor/state sync.
 
 ## Limitations / honest caveats
 

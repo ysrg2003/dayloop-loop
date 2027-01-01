@@ -3,15 +3,16 @@
 
 Usage examples:
   python3 scripts/init.py --out . --state-repo me/my-bot-state \
-      --agent-command "hermes gateway run --accept-hooks --external-supervisor" --push
+      --command "hermes gateway run --accept-hooks --external-supervisor" --push
 
   python3 scripts/init.py --out ../my-bot --state-repo me/my-bot-state \
-      --agent-command ./run-agent.sh --public --create-state-repo --push
+      --command ./run-agent.sh --public --create-state-repo --push
 
-The command copies the relay (workflow, supervisor, state sync, tests, docs)
-into the target directory, writes SETUP.md with the concrete values, optionally
-creates the private state repo, and optionally commits/pushes the target.
-It never prints or stores secrets.
+Use `--command` (alias `--agent-command`) for any command/workflow, not just AI;
+leave it unset to set it at dispatch. The command copies the relay (workflow,
+supervisor, state sync, tests, docs) into the target directory, writes SETUP.md
+with the concrete values, optionally creates the private state repo, and
+optionally commits/pushes the target. It never prints or stores secrets.
 """
 from __future__ import annotations
 
@@ -113,7 +114,8 @@ def write_setup(out: Path, owner: str | None, name: str | None, state_repo: str,
         "   `state-demo` branch and needs no secrets.",
         "5. Then start the perpetual chain with Dayloop loop → Run workflow: a short block",
         "   (for example 600s), a small MAX_BLOCKS, verify the chain, and only then use",
-        "   5.5h/unlimited defaults. For a fixed 24h window, use Dayloop window instead.",
+        "   5.5h defaults. `MAX_BLOCKS=0` is unlimited by default (keeps chaining until",
+        "   failure/cancel/explicit max); for a fixed 24h window, use Dayloop window instead.",
         "",
         "The relay requires a Linux runner (ubuntu-latest), a state branch that exists,",
         "and one relay per state repo/branch.  See docs/USAGE.md for the full guide,",
@@ -192,9 +194,11 @@ def main() -> int:
     if args.state_repo:
         print(f"State repo: {args.state_repo}")
     if args.agent_command:
-        print(f"Agent command: {args.agent_command}")
+        print(f"Loop command: {args.agent_command}")
     print("Next: set STATE_REPO (and STATE_REPO_TOKEN for a separate private state repo),")
-    print("then run the demo workflow, then a short real relay run.  See SETUP.md / docs/USAGE.md.")
+    print("then run the demo workflow, then a short real relay run.")
+    print("For an unlimited chain set MAX_BLOCKS=0 (default) and BLOCK_SECONDS=19800;")
+    print("for a fixed 24h window use the Dayloop window workflow.  See SETUP.md / docs/USAGE.md.")
     return 0
 
 

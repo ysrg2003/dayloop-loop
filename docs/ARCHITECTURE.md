@@ -1,4 +1,4 @@
-# Architecture: the extracted original and the new 24h relay
+# Architecture: the extracted original and the new unlimited relay (optional 24h window)
 
 This document has two parts:
 
@@ -6,8 +6,9 @@ This document has two parts:
   `.github/workflows/hermes.yml`, `scripts/gateway_loop.py` and
   `scripts/save_hermes_state.sh`, and identifies what is missing for a bounded
   day-long run.
-* **Part 2** describes this repository's relay: plan, supervisor, state sync,
-  workflow, chaining, failure policy, timing, and trust boundaries.
+* **Part 2** describes this repository's relay: an unlimited-by-default
+  self-chain (`MAX_BLOCKS=0`) with an optional bounded window, plus the plan,
+  supervisor, state sync, workflow, failure policy, timing, and trust boundaries.
 
 ---
 
@@ -206,8 +207,9 @@ Not sufficient for an unattended 24h run by itself:
 
 ## 2.1 Design goals
 
-1. **Bounded**: a finite plan covers a finite window; the relay stops at the end
-   or on a policy failure.
+1. **Unlimited by default**: `MAX_BLOCKS=0` keeps chaining until a failure
+   (`ON_FAILURE=stop`), cancellation, or an explicit max. A finite window is
+   optional (`dayloop-window.yml`/plan.py) and uses a bounded plan.
 2. **Deterministic**: the same start/end/block/max produces the same blocks;
    each block knows its exact wall-clock slot.
 3. **Durable**: state is restored before the block and saved periodically and at
@@ -237,9 +239,9 @@ Rules:
 * Output: the full plan plus the selected block (`index`, start, end, seconds,
   `last`), `covered_seconds`, `missing_seconds`, `is_last`.
 
-Default 24h/5.5h/5 → blocks of 19800, 19800, 19800, 19800, 7200 seconds. A
-24h/5.5h/4 plan exits 3 with 7200 uncovered. A 300s window with a 5.5h block is
-one 300s block.
+Optional-window default 24h/5.5h/5 → blocks of 19800, 19800, 19800, 19800,
+7200 seconds. A 24h/5.5h/4 plan exits 3 with 7200 uncovered. A 300s window
+with a 5.5h block is one 300s block.
 
 ## 2.3 The supervisor (`scripts/dayloop_supervisor.py`)
 
@@ -374,9 +376,10 @@ Triggers: `workflow_dispatch` and `repository_dispatch` (`loop`).
 5. Final gate: same matrix (block failure + `ON_FAILURE=stop` → red;
    `continue` → yellow/success; chain failure → red; last block → no chain).
 
-This is the primary "runs all day by restarting itself" workflow: manual or
-dispatcher-started, no cron/hidden scheduler. The bounded 2.5 workflow adds the
-deterministic window plan; the perpetual loop does not need a fixed end.
+This is the primary unlimited "runs all day by restarting itself" workflow
+(`MAX_BLOCKS=0` by default): manual or dispatcher-started, no cron/hidden
+scheduler. The bounded 2.5 workflow adds the deterministic window plan; the
+perpetual loop does not need a fixed end.
 
 ## 2.6 State machine and failure matrix
 
@@ -403,8 +406,10 @@ only with `on_failure=continue`; `behind_schedule` never chains.
 * Job cap: 360m (21600s). Block cap: 19800s (330m) → 1800s (30m) for setup,
   final save, summary, and dispatch. Keep setup (checkout, install, Playwright,
   catalog refresh) well under 30m; use caches.
-* 24h / 5.5h = 4.36 → 5 blocks (4×5.5h + 2h). With max_blocks=4 the plan is
-  invalid (2h uncovered); the relay refuses rather than silently ending 2h early.
+* Optional window: 24h / 5.5h = 4.36 → 5 blocks (4×5.5h + 2h). With
+  max_blocks=4 the plan is invalid (2h uncovered); the relay refuses rather than
+  silently ending 2h early. The perpetual loop does not use this plan; it is
+  unlimited by default.
 * A block may start late (queued/cached slow) but still ends at its wall-clock
   slot end; the agent runs for less time. A block that is far behind stops
   instead of firing several missed blocks back-to-back.
@@ -448,5 +453,7 @@ state save/restore with and without a prefix; supervisor budget + checkpoint +
 cross-block restore (block 2 sees block 1's log); agent failure stop; and task
 mode early completion. The GitHub Actions demo (3 blocks × 60s by default, plus
 `fail_block`) exercises the real relay: dispatch, checkout, restore, run, save,
-chain, final block, and the state branch. The `tests.yml` workflow runs the
-unit tests/syntax checks on push/PR.
+chain, final block, and the state branch. A real unlimited check with
+`MAX_BLOCKS=0` ran blocks 0-2 and dispatched block 3 (then canceled to stop),
+confirming no 24h/day cap. The `tests.yml` workflow runs the unit
+tests/syntax checks on push/PR.

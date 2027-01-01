@@ -23,7 +23,8 @@ This repository was initialized with `scripts/init.py`.
    `state-demo` branch and needs no secrets.
 5. Then start the perpetual chain with Dayloop loop → Run workflow: a short block
    (for example 600s), a small MAX_BLOCKS, verify the chain, and only then use
-   5.5h/unlimited defaults. For a fixed 24h window, use Dayloop window instead.
+   5.5h defaults. `MAX_BLOCKS=0` is unlimited by default (keeps chaining until
+   failure/cancel/explicit max); for a fixed 24h window, use Dayloop window instead.
 
 The relay requires a Linux runner (ubuntu-latest), a state branch that exists,
 and one relay per state repo/branch.  See docs/USAGE.md for the full guide,
