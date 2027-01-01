@@ -50,7 +50,7 @@ source. GitHub Actions is an on-demand execution environment.
 
 1. Push this repo (or use your fork) and enable Actions.
 2. Open **Actions → Dayloop demo (chained blocks) → Run workflow**.
-   Defaults: 3 blocks × 45s. The demo creates a `state-demo` branch in this
+   Defaults: 3 blocks × 60s. The demo creates a `state-demo` branch in this
    repo and dispatches a `dayloop` run; that run dispatches the next, and so on.
 3. Watch the **Dayloop relay** runs in the chain. The last block's summary shows
    `status=budget`, the checkpoint/final save, and the block result. The

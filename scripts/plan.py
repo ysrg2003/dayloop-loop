@@ -75,13 +75,16 @@ def build_plan(
     index = 0
     while cursor < end_epoch and index < max_blocks:
         remaining = end_epoch - cursor
-        if remaining <= MIN_TAIL_SECONDS and index > 0 and index < max_blocks:
+        if (
+            remaining <= MIN_TAIL_SECONDS
+            and index > 0
+            and index < max_blocks
+            and blocks[-1]["seconds"] + remaining <= MAX_BLOCK_SECONDS
+        ):
+            # Absorb a tiny tail into the previous block, but never let that
+            # block exceed the 5.5h cap.
             block_end = end_epoch
         elif remaining <= block_seconds:
-            block_end = end_epoch
-        elif remaining <= MAX_BLOCK_SECONDS and index + 1 < max_blocks:
-            # Enough room for at least one more block: absorb the tail here
-            # instead of creating a tiny final block.
             block_end = end_epoch
         else:
             block_end = cursor + block_seconds

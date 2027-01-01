@@ -417,7 +417,7 @@ Unit/integration tests (12) cover: 24h plan shape, contiguity, insufficient
 max blocks, tail absorption, short windows, invalid windows, quiet CLI output;
 state save/restore with and without a prefix; supervisor budget + checkpoint +
 cross-block restore (block 2 sees block 1's log); agent failure stop; and task
-mode early completion. The GitHub Actions demo (3 blocks × 45s by default, plus
+mode early completion. The GitHub Actions demo (3 blocks × 60s by default, plus
 `fail_block`) exercises the real relay: dispatch, checkout, restore, run, save,
 chain, final block, and the state branch. The `tests.yml` workflow runs the
 unit tests/syntax checks on push/PR.
