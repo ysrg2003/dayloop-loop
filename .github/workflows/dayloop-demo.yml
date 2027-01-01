@@ -6,6 +6,9 @@ name: Dayloop demo (chained blocks)
 # The demo uses a stateless agent stub and a dedicated state branch in this
 # repository (state-demo), so no secrets or private state repo are required.
 # It is intentionally short: 3 blocks by default, 45 seconds each.
+#
+# The dispatch keeps GitHub's 10-property client_payload limit in mind by
+# putting the static configuration in one config_json string.
 
 on:
   workflow_dispatch:
@@ -68,21 +71,32 @@ jobs:
           START=$(date +%s)
           END=$((START + BLOCKS * BLOCK_SECONDS))
           END_AT=$(date -u -d "@$END" +%Y-%m-%dT%H:%M:%SZ)
-          echo "Dispatching 3 blocks window: $START -> $END"
+          CONFIG_JSON=$(python3 - <<'PY'
+          import json, os
+          cfg = {
+              "agent_command": "examples/demo_agent.sh",
+              "task_file": "tasks/daily.md",
+              "agent_mode": "resident",
+              "block_seconds": int(os.environ["BLOCK_SECONDS"]),
+              "max_blocks": int(os.environ["BLOCKS"]),
+              "checkpoint_seconds": 15,
+              "agent_restarts": 0,
+              "on_failure": "stop",
+              "demo": True,
+              "demo_fail_block": int(os.environ["FAIL_BLOCK"]),
+              "state_prefix": "",
+              "state_items": "",
+          }
+          print(json.dumps(cfg, separators=(",", ":")))
+          PY
+          )
+          echo "Dispatching ${BLOCKS} block(s), ${BLOCK_SECONDS}s each: $START -> $END"
           gh api "repos/${{ github.repository }}/dispatches" --method POST \
             -f event_type=dayloop \
-            -f client_payload[demo]=true \
-            -f client_payload[agent_command]=examples/demo_agent.sh \
-            -f client_payload[task_file]=tasks/daily.md \
-            -f client_payload[agent_mode]=resident \
-            -f client_payload[block_seconds]=$BLOCK_SECONDS \
-            -f client_payload[max_blocks]=$BLOCKS \
-            -f client_payload[end_at]=$END_AT \
+            -f client_payload[block_index]=0 \
             -f client_payload[run_start_epoch]=$START \
+            -f client_payload[end_at]=$END_AT \
             -f client_payload[chain]=true \
-            -f client_payload[checkpoint_seconds]=15 \
-            -f client_payload[agent_restarts]=0 \
-            -f client_payload[on_failure]=stop \
-            -f client_payload[demo_fail_block]=$FAIL_BLOCK \
             -f client_payload[state_repo]=${{ github.repository }} \
-            -f client_payload[state_branch]=state-demo
+            -f client_payload[state_branch]=state-demo \
+            -f client_payload[config_json]="$CONFIG_JSON"

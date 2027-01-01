@@ -8,6 +8,10 @@ name: Dayloop relay
 # The relay is started manually or by another workflow; it is not a cron job.
 # GitHub cron is not used for the relay because schedules can be delayed and a
 # scheduled workflow can be disabled after inactivity.
+#
+# Dispatch payloads are kept to <=10 top-level client_payload properties (GitHub
+# limits this); the static configuration travels in one config_json string, while
+# block_index/run_start_epoch/end_at/chain/state_repo/state_branch stay separate.
 
 on:
   workflow_dispatch:
@@ -52,7 +56,7 @@ on:
         type: string
         default: "0"
       run_start_epoch:
-        description: "Run start epoch (0 = now; use the value from a previous block to resume)"
+        description: "Run start epoch (0 = now, first block)"
         type: string
         default: "0"
       chain:
@@ -94,6 +98,10 @@ on:
         description: "Extra state items (one per line); 'run' is always included"
         type: string
         default: ""
+      config_json:
+        description: "Advanced: JSON configuration override (mostly for dispatch payloads)"
+        type: string
+        default: ""
 
   repository_dispatch:
     types: [dayloop]
@@ -111,6 +119,7 @@ concurrency:
 env:
   WORKSPACE: ${{ github.workspace }}
   STATE_DIR: ${{ github.workspace }}/.state
+  CONFIG_JSON: ${{ github.event.client_payload.config_json || inputs.config_json || '' }}
   RUN_START_EPOCH: ${{ github.event.client_payload.run_start_epoch || inputs.run_start_epoch || '0' }}
   END_AT: ${{ github.event.client_payload.end_at || inputs.end_at || '' }}
   DURATION_SECONDS: ${{ github.event.client_payload.duration_seconds || inputs.duration_seconds || '86400' }}
@@ -156,10 +165,42 @@ jobs:
             esac
           }
 
+          # Merge the config_json payload over the job env defaults (workflow_dispatch
+          # inputs / repository variables), write the merged config to
+          # config.json, and eval the assignments so this step and later steps
+          # see the merged values.
+          eval "$(python3 - <<'PY'
+          import json, os, pathlib, shlex
+          keys = "agent_command task_file agent_mode block_seconds max_blocks checkpoint_seconds agent_restarts on_failure demo demo_fail_block state_prefix state_items state_repo state_branch".split()
+          cfg = {k: os.environ.get(k, "") for k in keys}
+          extra = json.loads(os.environ.get("CONFIG_JSON") or "{}")
+          for k in keys:
+              if k in extra:
+                  cfg[k] = extra[k]
+          pathlib.Path("config.json").write_text(json.dumps(cfg, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+          for k in keys:
+              v = cfg[k]
+              if isinstance(v, bool):
+                  v = "true" if v else "false"
+              print(f"{k}={shlex.quote(str(v))}")
+          PY
+          )"
+          # Persist the merged values for later steps (GITHUB_ENV is literal).
+          while IFS= read -r key; do
+            printf '%s=%s\n' "$key" "${!key}"
+          done <<< "agent_command task_file agent_mode block_seconds max_blocks checkpoint_seconds agent_restarts on_failure demo demo_fail_block state_prefix state_items state_repo state_branch" >> "$GITHUB_ENV"
+
           DEMO_MODE="$(normalize "$DEMO")"
           CHAIN="$(normalize "$CHAIN")"
           ON_FAILURE="$(normalize "$ON_FAILURE")"
           AGENT_MODE="$(printf '%s' "${AGENT_MODE:-resident}" | tr '[:upper:]' '[:lower:]')"
+          export DEMO_MODE CHAIN ON_FAILURE AGENT_MODE
+          {
+            echo "DEMO_MODE=$DEMO_MODE"
+            echo "CHAIN=$CHAIN"
+            echo "ON_FAILURE=$ON_FAILURE"
+            echo "AGENT_MODE=$AGENT_MODE"
+          } >> "$GITHUB_ENV"
 
           if [ "$ON_FAILURE" != "stop" ] && [ "$ON_FAILURE" != "continue" ]; then
             echo "::error::ON_FAILURE must be stop or continue (got $ON_FAILURE)"
@@ -263,7 +304,7 @@ jobs:
         run: python3 scripts/dayloop_supervisor.py
         env:
           # The supervisor inherits the job env plus the values the resolve step
-          # exported to $GITHUB_ENV (block start/end, RUN_ID, AGENT_COMMAND...).
+          # exported to $GITHUB_ENV (block start/end, RUN_ID, merged config...).
           SHUTDOWN_MARGIN_SECONDS: "120"
           BLOCK_LAG_GRACE_SECONDS: "900"
           RUN_DIR: ${{ github.workspace }}/run
@@ -331,28 +372,17 @@ jobs:
         run: |
           set -euo pipefail
           NEXT_INDEX=${{ steps.read.outputs.next_index }}
+          CONFIG_JSON=$(python3 -c 'import json; print(json.dumps(json.load(open("config.json")), separators=(",", ":")))')
           echo "Dispatching block ${NEXT_INDEX} for run ${RUN_START_EPOCH}"
           gh api "repos/${{ github.repository }}/dispatches" --method POST \
             -f event_type=dayloop \
             -f client_payload[block_index]=$NEXT_INDEX \
             -f client_payload[run_start_epoch]=$RUN_START_EPOCH \
             -f client_payload[end_at]=$END_AT_ISO \
-            -f client_payload[duration_seconds]=$((END_EPOCH - RUN_START_EPOCH)) \
-            -f client_payload[block_seconds]=$BLOCK_SECONDS \
-            -f client_payload[max_blocks]=$MAX_BLOCKS \
             -f client_payload[chain]=$CHAIN \
-            -f client_payload[agent_mode]=$AGENT_MODE \
-            -f client_payload[checkpoint_seconds]=$CHECKPOINT_SECONDS \
-            -f client_payload[agent_restarts]=$AGENT_RESTARTS \
-            -f client_payload[on_failure]=$ON_FAILURE \
-            -f client_payload[demo]=$DEMO_MODE \
-            -f client_payload[demo_fail_block]=$DEMO_FAIL_BLOCK \
             -f client_payload[state_repo]=$STATE_REPO \
             -f client_payload[state_branch]=$STATE_BRANCH \
-            -f client_payload[state_prefix]=$STATE_PREFIX \
-            -f client_payload[state_items]=$STATE_ITEMS \
-            -f client_payload[agent_command]=$AGENT_COMMAND \
-            -f client_payload[task_file]=$TASK_FILE
+            -f client_payload[config_json]=$CONFIG_JSON
 
       - name: Final gate
         if: always()
