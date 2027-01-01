@@ -9,3 +9,5 @@
 [dayloop] 2027-01-01T06:11:02Z starting agent: bash examples/demo_agent.sh
 [dayloop] 2027-01-01T06:16:27Z start block=0 run=20270101T061626Z-state-demo mode=resident slot=1798784186..1798784246 hard_stop=1798784240 restarts=2 checkpoint=300s
 [dayloop] 2027-01-01T06:16:27Z starting agent: bash examples/demo_agent.sh
+[dayloop] 2027-01-01T06:17:35Z start block=1 run=20270101T061735Z-state-demo mode=resident slot=1798784255..1798784315 hard_stop=1798784309 restarts=2 checkpoint=300s
+[dayloop] 2027-01-01T06:17:35Z starting agent: bash examples/demo_agent.sh
