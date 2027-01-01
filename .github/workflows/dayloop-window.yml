@@ -231,7 +231,7 @@ jobs:
             exit 1
           fi
           if [ "$DEMO_MODE" = "true" ] && [ -z "${AGENT_COMMAND:-}" ]; then
-            AGENT_COMMAND="examples/demo_agent.sh"
+            AGENT_COMMAND="bash examples/demo_agent.sh"
           fi
           if [ -z "${AGENT_COMMAND:-}" ]; then
             echo "::error::AGENT_COMMAND is empty. Set the input or the repository variable AGENT_COMMAND."
